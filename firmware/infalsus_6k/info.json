@@ -1,0 +1,39 @@
+{
+  "keyboard_name": "In Falsus 6K+Esc",
+  "manufacturer": "Custom DIY",
+  "maintainer": "tuna",
+  "processor": "RP2040",
+  "bootloader": "rp2040",
+  "usb": {
+    "vid": "0xFEED",
+    "pid": "0x1F6E",
+    "device_version": "1.0.0",
+    "polling_interval": 1,
+    "force_nkro": true
+  },
+  "features": {
+    "bootmagic": true,
+    "extrakey": true,
+    "mousekey": false,
+    "nkro": true
+  },
+  "matrix_pins": {
+    "direct": [
+      ["GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6"]
+    ]
+  },
+  "debounce": 5,
+  "layouts": {
+    "LAYOUT": {
+      "layout": [
+        { "label": "Esc",    "matrix": [0, 6], "x": 0.00, "y": 0.00, "w": 1.00 },
+        { "label": "A",      "matrix": [0, 1], "x": 1.75, "y": 0.00, "w": 1.00 },
+        { "label": "S",      "matrix": [0, 2], "x": 2.75, "y": 0.00, "w": 1.00 },
+        { "label": "D",      "matrix": [0, 3], "x": 3.75, "y": 0.00, "w": 1.00 },
+        { "label": "F",      "matrix": [0, 4], "x": 4.75, "y": 0.00, "w": 1.00 },
+        { "label": "LShift", "matrix": [0, 0], "x": 0.00, "y": 1.00, "w": 2.25 },
+        { "label": "Space",  "matrix": [0, 5], "x": 4.25, "y": 2.00, "w": 2.75 }
+      ]
+    }
+  }
+}

@@ -1,0 +1,828 @@
+#!/usr/bin/env python3
+"""Generate standalone interactive 3D Assembly Guide HTML embedding both Palm-Rest (4-part) and Compact (3-part) STL meshes."""
+import base64
+import os
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+STL_DIR = os.environ.get("STL_OUT_DIR", os.path.join(REPO_ROOT, "dist", "stl"))
+PREVIEW_DIR = os.path.join(REPO_ROOT, "docs", "preview")
+os.makedirs(PREVIEW_DIR, exist_ok=True)
+
+def _b64(fn):
+    with open(os.path.join(STL_DIR, fn), "rb") as f:
+        return base64.b64encode(f.read()).decode("ascii")
+
+B64_BOTTOM_COMPACT = _b64("case_bottom_0deg_fdm_flat.stl")
+B64_BOTTOM_PALM    = _b64("case_bottom_palmrest.stl")
+B64_PLATE          = _b64("plate_1.6mm_pla.stl")
+B64_TOP            = _b64("top_cover_pla.stl")
+B64_PALM_LID       = _b64("palm_lid_pla.stl")
+
+HTML = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>In Falsus 6K+Esc — 完整外壳 & 3D 交互组装说明书</title>
+<style>
+  :root {{
+    --panel: rgba(16, 20, 28, 0.90);
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #eef2f7;
+    --muted: #98a4b7;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --orange: #ff7b54;
+  }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 58% 45%, #20293a 0%, #0c0f15 78%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    user-select: none;
+  }}
+  #gl, #ov {{ position: fixed; inset: 0; width: 100%; height: 100%; display: block; }}
+  #ov {{ pointer-events: none; }}
+
+  .hud {{
+    position: fixed; top: 14px; left: 14px; width: 330px; max-height: calc(100vh - 28px); overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 15px; backdrop-filter: blur(12px);
+    box-shadow: 0 14px 40px rgba(0,0,0,0.48);
+  }}
+  .title {{ font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }}
+  .badge {{
+    font-size: 11px; padding: 2px 7px; border-radius: 999px;
+    background: rgba(63,185,80,0.18); color: #7ee787; border: 1px solid rgba(63,185,80,0.4);
+  }}
+  .sub {{ font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; }}
+
+  .sec {{ margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border); }}
+  .lbl {{ font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.4px; margin-bottom: 7px; display: flex; justify-content: space-between; }}
+
+  .steps {{ display: flex; flex-direction: column; gap: 5px; }}
+  .step-btn {{
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--muted);
+    border-radius: 8px; padding: 6.5px 9px; font-size: 12px; cursor: pointer; text-align: left;
+    transition: all 0.14s;
+  }}
+  .step-btn:hover {{ background: rgba(255,255,255,0.09); color: var(--text); }}
+  .step-btn.active {{
+    background: rgba(88,166,255,0.18); border-color: var(--accent); color: #fff; font-weight: 600;
+  }}
+  .step-btn.done {{ color: #c7d4e6; border-color: rgba(63,185,80,0.32); }}
+  .num {{
+    width: 19px; height: 19px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; flex-shrink: 0;
+    background: rgba(255,255,255,0.10); color: var(--text);
+  }}
+  .step-btn.active .num {{ background: var(--accent); color: #09111c; }}
+  .step-btn.done .num {{ background: rgba(63,185,80,0.28); color: #7ee787; }}
+
+  .desc-card {{
+    margin-top: 8px; padding: 9px 10px; border-radius: 9px; font-size: 11.8px; line-height: 1.5;
+    background: rgba(88,166,255,0.10); border: 1px solid rgba(88,166,255,0.30); color: #dbeafe;
+  }}
+  .desc-card strong {{ color: #fff; }}
+
+  .row2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }}
+  .row3 {{ display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }}
+  .btn {{
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 6.5px 8px; font-size: 11.5px; cursor: pointer; text-align: center;
+    transition: all 0.14s;
+  }}
+  .btn:hover {{ background: rgba(255,255,255,0.11); }}
+  .btn.active {{ background: rgba(88,166,255,0.22); border-color: var(--accent); color: #fff; }}
+  .btn.play {{ background: rgba(63,185,80,0.18); border-color: rgba(63,185,80,0.5); color: #9be9a8; font-weight: 600; }}
+
+  .slider-row {{ display: flex; align-items: center; gap: 8px; }}
+  .slider-row input {{ flex: 1; accent-color: var(--accent); cursor: pointer; }}
+  .sval {{ font-size: 12px; color: var(--accent); width: 36px; text-align: right; font-variant-numeric: tabular-nums; }}
+
+  .bottom-bar {{
+    position: fixed; bottom: 14px; right: 14px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 13px; font-size: 11.5px; color: var(--muted);
+  }}
+  .bottom-bar strong {{ color: var(--text); }}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
+
+<div class="hud">
+  <div class="title">CNC 完整外壳 & 3D 组装图 <span class="badge" id="edBadge">4件套0支撑</span></div>
+  <div class="sub" id="edSub">外寸 148.5 × 135.0 × 17.5 mm · 一体 6° 磨砂掌托 + 400g 级独立配重仓 + 内藏纯卡扣</div>
+
+  <div class="sec">
+    <div class="lbl">外壳版本切换（主板/定位板/键盘上盖 100% 通用）</div>
+    <div class="row2" id="edBtns">
+      <button class="btn active" data-ed="palm">一体掌托 + 大配重仓</button>
+      <button class="btn" data-ed="compact">紧凑无掌托版</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl"><span>分步组装演示（点击单步查看）</span><span id="stepBadge">7 / 7</span></div>
+    <div class="steps" id="stepList"></div>
+    <div class="desc-card" id="stepDesc"></div>
+    <div class="row2" style="margin-top:8px;">
+      <button class="btn play" id="btnPlay">▶ 自动播放组装</button>
+      <button class="btn" id="btnExplodeToggle">一键全爆炸图</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl"><span>爆炸间距调节</span><span class="sval" id="exVal">0%</span></div>
+    <div class="slider-row">
+      <input type="range" id="exRange" min="0" max="100" value="0" />
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">撞色外壳配色预览</div>
+    <div class="row2" id="themeBtns">
+      <button class="btn active" data-theme="0">黑底 + 太空灰顶</button>
+      <button class="btn" data-theme="1">全哑光黑</button>
+      <button class="btn" data-theme="2">黑底 + 象牙白顶</button>
+      <button class="btn" data-theme="3">深蓝底 + 灰白顶</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">视角与标注</div>
+    <div class="row3">
+      <button class="btn active" id="vIso">3D 斜视</button>
+      <button class="btn" id="vTop">正俯视</button>
+      <button class="btn" id="vUsb">看 USB 口</button>
+    </div>
+    <div class="row2" style="margin-top:6px;">
+      <button class="btn active" id="bLabels">零件标注</button>
+      <button class="btn" id="bXray">半透天花板</button>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-bar" id="bottomBar">
+  <strong>4 件套掌托版总量：</strong>掌托底壳 87g + 定位板 14g + 键盘上盖 27g + 掌托盖 31g ≈ <strong>159g PETG（全 0 支撑 · X1C 2 盘）</strong> · 左键旋转 / 滚轮缩放
+</div>
+
+<script>
+(() => {{
+  const STL_B64 = {{
+    bottomCompact: "{B64_BOTTOM_COMPACT}",
+    bottomPalm:    "{B64_BOTTOM_PALM}",
+    plate:         "{B64_PLATE}",
+    top:           "{B64_TOP}",
+    palmLid:       "{B64_PALM_LID}",
+  }};
+
+  const glCanvas = document.getElementById("gl");
+  const ovCanvas = document.getElementById("ov");
+  const ctx2d = ovCanvas.getContext("2d");
+  const gl = glCanvas.getContext("webgl", {{ antialias: true, alpha: true, preserveDrawingBuffer: true }});
+
+  const U = 19.05;
+  const CX = 66.75, CY = -36.0;
+  function cadToGL(x, y_up, z_up) {{ return [x - CX, z_up, -(y_up - CY)]; }}
+
+  // ===================== SHADERS =====================
+  const vs = `
+    attribute vec3 aPos; attribute vec3 aNorm; attribute vec4 aCol;
+    uniform mat4 uMVP; uniform vec3 uOff;
+    varying vec3 vN; varying vec4 vC; varying vec3 vP;
+    void main() {{
+      vec3 p = aPos + uOff; vP = p; vN = aNorm; vC = aCol;
+      gl_Position = uMVP * vec4(p, 1.0);
+    }}
+  `;
+  const fs = `
+    precision mediump float;
+    varying vec3 vN; varying vec4 vC; varying vec3 vP;
+    uniform vec3 uTint; uniform float uUseTint; uniform float uAlpha; uniform vec3 uEye;
+    void main() {{
+      vec3 N = normalize(vN);
+      vec3 L1 = normalize(vec3(0.45, 0.85, 0.55));
+      vec3 L2 = normalize(vec3(-0.7, 0.40, -0.55));
+      vec3 L3 = normalize(vec3(0.1, -0.65, 0.45));
+      float d1 = max(dot(N, L1), 0.0);
+      float d2 = max(dot(N, L2), 0.0);
+      float d3 = max(dot(N, L3), 0.0);
+      vec3 V = normalize(uEye - vP);
+      vec3 H = normalize(L1 + V);
+      float spec = pow(max(dot(N, H), 0.0), 32.0) * 0.16;
+      vec3 base = mix(vC.rgb, uTint, uUseTint);
+      float ao = 0.78 + 0.22 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+      vec3 lit = base * (0.32 * ao + 0.62 * d1 + 0.24 * d2 + 0.12 * d3) + vec3(spec);
+      gl_FragColor = vec4(lit, vC.a * uAlpha);
+    }}
+  `;
+  const lvs = `attribute vec3 aPos; uniform mat4 uMVP; uniform vec3 uOff; void main() {{ gl_Position = uMVP * vec4(aPos + uOff, 1.0); }}`;
+  const lfs = `precision mediump float; uniform vec4 uCol; void main() {{ gl_FragColor = uCol; }}`;
+
+  function comp(t, s) {{ const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; }}
+  function mkP(v, f) {{ const p = gl.createProgram(); gl.attachShader(p, comp(gl.VERTEX_SHADER, v)); gl.attachShader(p, comp(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); return p; }}
+  const prog = mkP(vs, fs), lprog = mkP(lvs, lfs);
+
+  function mul4(a, b) {{
+    const o = new Float32Array(16);
+    for (let c=0;c<4;c++) for (let r=0;r<4;r++) o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return o;
+  }}
+  function persp(fov, asp, n, f) {{
+    const k = 1/Math.tan(fov/2), nf = 1/(n-f);
+    return new Float32Array([k/asp,0,0,0, 0,k,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]);
+  }}
+  function lookAt(e, t, u) {{
+    let zx=e[0]-t[0], zy=e[1]-t[1], zz=e[2]-t[2], l=Math.hypot(zx,zy,zz)||1; zx/=l; zy/=l; zz/=l;
+    let xx=u[1]*zz-u[2]*zy, xy=u[2]*zx-u[0]*zz, xz=u[0]*zy-u[1]*zx; l=Math.hypot(xx,xy,xz)||1; xx/=l; xy/=l; xz/=l;
+    let yx=zy*xz-zz*xy, yy=zz*xx-zx*xz, yz=zx*xy-zy*xx;
+    return new Float32Array([xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0, -(xx*e[0]+xy*e[1]+xz*e[2]), -(yx*e[0]+yy*e[1]+yz*e[2]), -(zx*e[0]+zy*e[1]+zz*e[2]), 1]);
+  }}
+  function projPt(p, vp, w, h) {{
+    const x=p[0], y=p[1], z=p[2];
+    const cx=vp[0]*x+vp[4]*y+vp[8]*z+vp[12], cy=vp[1]*x+vp[5]*y+vp[9]*z+vp[13], cw=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+    if (cw <= 0.01) return null;
+    return [(cx/cw*0.5+0.5)*w, (1-(cy/cw*0.5+0.5))*h];
+  }}
+
+  // ===================== STL PARSER =====================
+  const PALM_RAD = 6.0 * Math.PI / 180.0;
+  const PALM_CA = Math.cos(PALM_RAD), PALM_SA = Math.sin(PALM_RAD);
+  const PALM_U_MIN = -(115.0 - 57.5) / PALM_CA;
+  const PALM_U_MID = 0.5 * (PALM_U_MIN + (-0.35));
+  const PALM_W_TOP = 2.80;
+
+  function parseSTL(b64, zShift = 0, mode = "raw") {{
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const dv = new DataView(bytes.buffer);
+    const n = dv.getUint32(80, true);
+    const pos = new Float32Array(n * 9);
+    const norm = new Float32Array(n * 9);
+    const col = new Float32Array(n * 12);
+    let po = 0, co = 0;
+    const yMid = -18.75;
+    for (let i = 0; i < n; i++) {{
+      const b = 84 + i * 50;
+      let nx = dv.getFloat32(b, true), ny = dv.getFloat32(b+4, true), nz = dv.getFloat32(b+8, true);
+      if (mode === "top") {{ ny = -ny; nz = -nz; }}
+      else if (mode === "palm") {{
+        const nyL = -ny, nzL = -nz;
+        ny = nyL * PALM_CA - nzL * PALM_SA;
+        nz = nyL * PALM_SA + nzL * PALM_CA;
+      }}
+      const gnx = nx, gny = nz, gnz = -ny;
+      for (let k = 0; k < 3; k++) {{
+        let vx = dv.getFloat32(b+12+k*12, true);
+        let vy = dv.getFloat32(b+16+k*12, true);
+        let vz = dv.getFloat32(b+20+k*12, true);
+        if (mode === "top") {{
+          vy = 2 * yMid - vy;
+          vz = 17.50 - vz;
+        }} else if (mode === "palm") {{
+          const uL = 2 * PALM_U_MID - vy;
+          const wL = PALM_W_TOP - vz;
+          vy = -57.50 + uL * PALM_CA - wL * PALM_SA;
+          vz = 11.50  + uL * PALM_SA + wL * PALM_CA;
+        }}
+        vz += zShift;
+        const g = cadToGL(vx, vy, vz);
+        pos[po] = g[0]; pos[po+1] = g[1]; pos[po+2] = g[2];
+        norm[po] = gnx; norm[po+1] = gny; norm[po+2] = gnz;
+        po += 3;
+        col[co] = 0.5; col[co+1] = 0.5; col[co+2] = 0.5; col[co+3] = 1.0;
+        co += 4;
+      }}
+    }}
+    const mk = (a) => {{ const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return bf; }};
+    return {{ posBuf: mk(pos), normBuf: mk(norm), colBuf: mk(col), count: n * 3 }};
+  }}
+
+  // ===================== PROCEDURAL MESH BUILDER =====================
+  class MB {{
+    constructor() {{ this.p=[]; this.n=[]; this.c=[]; }}
+    tri(a,b,c,col) {{
+      const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+      let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx, l=Math.hypot(nx,ny,nz)||1;
+      nx/=l; ny/=l; nz/=l;
+      for (const pt of [a,b,c]) {{ this.p.push(pt[0],pt[1],pt[2]); this.n.push(nx,ny,nz); this.c.push(col[0],col[1],col[2],col[3]??1); }}
+    }}
+    quad(a,b,c,d,col) {{ this.tri(a,b,c,col); this.tri(a,c,d,col); }}
+    box(x0,x1,y0,y1,z0,z1,col) {{
+      // CAD coords: y0 < y1 (y_up increases away from user)
+      const p000=cadToGL(x0,y0,z0), p100=cadToGL(x1,y0,z0), p110=cadToGL(x1,y1,z0), p010=cadToGL(x0,y1,z0);
+      const p001=cadToGL(x0,y0,z1), p101=cadToGL(x1,y0,z1), p111=cadToGL(x1,y1,z1), p011=cadToGL(x0,y1,z1);
+      this.quad(p001,p101,p111,p011,col); // top +z
+      this.quad(p000,p010,p110,p100,col); // bot -z
+      this.quad(p000,p100,p101,p001,col); // front (-y_up, towards user)
+      this.quad(p110,p010,p011,p111,col); // back (+y_up)
+      this.quad(p010,p000,p001,p011,col); // left -x
+      this.quad(p100,p110,p111,p101,col); // right +x
+    }}
+    cylZ(cx,cy,z0,z1,r,col,segs=16) {{
+      const c0=cadToGL(cx,cy,z0), c1=cadToGL(cx,cy,z1);
+      for (let i=0;i<segs;i++) {{
+        const a0=i/segs*Math.PI*2, a1=(i+1)/segs*Math.PI*2;
+        const p00=cadToGL(cx+Math.cos(a0)*r, cy+Math.sin(a0)*r, z0);
+        const p10=cadToGL(cx+Math.cos(a1)*r, cy+Math.sin(a1)*r, z0);
+        const p01=cadToGL(cx+Math.cos(a0)*r, cy+Math.sin(a0)*r, z1);
+        const p11=cadToGL(cx+Math.cos(a1)*r, cy+Math.sin(a1)*r, z1);
+        this.quad(p00,p10,p11,p01,col);
+        this.tri(c0,p10,p00,col);
+        this.tri(c1,p01,p11,col);
+      }}
+    }}
+    keycap(cx, cy, uW, prof, col, homing) {{
+      const bw = uW*U - 0.9, bd = U - 0.9, tw = bw - 4.4, td = bd - 4.6, zBot = 17.8;
+      let zBack = 25.0, zFront = 24.4;
+      if (prof === "R4") {{ zBack = 25.5; zFront = 26.5; }}
+      if (prof === "CONVEX") {{ zBack = 24.6; zFront = 24.6; }}
+      const bx0=cx-bw/2, bx1=cx+bw/2, by0=cy-bd/2, by1=cy+bd/2; // by0 front, by1 back
+      const tx0=cx-tw/2, tx1=cx+tw/2, ty0=cy-td/2+0.4, ty1=cy+td/2+0.4;
+      const b00=cadToGL(bx0,by0,zBot), b10=cadToGL(bx1,by0,zBot), b11=cadToGL(bx1,by1,zBot), b01=cadToGL(bx0,by1,zBot);
+      if (prof === "CONVEX") {{
+        const segs = 8, arch = 1.65;
+        const L=[], R=[];
+        for (let i=0;i<=segs;i++) {{
+          const t=i/segs, y=ty0+(ty1-ty0)*t, z=zBack+Math.sin(t*Math.PI)*arch;
+          L.push(cadToGL(tx0,y,z)); R.push(cadToGL(tx1,y,z));
+        }}
+        for (let i=0;i<segs;i++) this.quad(L[i], R[i], R[i+1], L[i+1], col);
+        this.quad(b00,b10,R[0],L[0],col);
+        this.quad(b11,b01,L[segs],R[segs],col);
+        for (let i=0;i<segs;i++) {{
+          const yA=by0+(by1-by0)*(i/segs), yB=by0+(by1-by0)*((i+1)/segs);
+          this.quad(cadToGL(bx0,yB,zBot), cadToGL(bx0,yA,zBot), L[i], L[i+1], col);
+          this.quad(cadToGL(bx1,yA,zBot), cadToGL(bx1,yB,zBot), R[i+1], R[i], col);
+        }}
+        this.quad(b00,b01,b11,b10,col);
+      }} else {{
+        const t00=cadToGL(tx0,ty0,zFront), t10=cadToGL(tx1,ty0,zFront), t11=cadToGL(tx1,ty1,zBack), t01=cadToGL(tx0,ty1,zBack);
+        this.quad(t00,t10,t11,t01,col);
+        this.quad(b00,b10,t10,t00,col);
+        this.quad(b11,b01,t01,t11,col);
+        this.quad(b01,b00,t00,t01,col);
+        this.quad(b10,b11,t11,t10,col);
+        this.quad(b00,b01,b11,b10,col);
+        if (homing) this.box(cx-2.2, cx+2.2, cy-3.2, cy-2.4, zFront-0.1, zFront+0.55, [1.0, 0.78, 0.35, 1]);
+      }}
+    }}
+    build() {{
+      const mk = (a) => {{ const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STATIC_DRAW); return b; }};
+      return {{ posBuf: mk(this.p), normBuf: mk(this.n), colBuf: mk(this.c), count: this.p.length / 3 }};
+    }}
+  }}
+
+  // ===================== EXACT FROZEN KEY & MOUNT COORDS (CAD Y_up) =====================
+  const KEYS = [
+    {{ name: "LShift", cx: 1.125*U, cy: -1.0*U, w: 2.25, prof: "R4",     stab: true,  col: [0.22,0.28,0.38,1] }},
+    {{ name: "A",      cx: 2.250*U, cy:  0.0*U, w: 1.00, prof: "R3",     stab: false, col: [0.87,0.90,0.94,1] }},
+    {{ name: "S",      cx: 3.250*U, cy:  0.0*U, w: 1.00, prof: "R3",     stab: false, col: [0.87,0.90,0.94,1] }},
+    {{ name: "D",      cx: 4.250*U, cy:  0.0*U, w: 1.00, prof: "R3",     stab: false, col: [0.87,0.90,0.94,1] }},
+    {{ name: "F",      cx: 5.250*U, cy:  0.0*U, w: 1.00, prof: "R3",     stab: false, col: [0.87,0.90,0.94,1], homing: true }},
+    {{ name: "Space",  cx: 5.625*U, cy: -2.0*U, w: 2.75, prof: "CONVEX", stab: true,  col: [0.20,0.52,0.88,1] }},
+  ];
+  const MOUNTS = [[4.5,-5.0],[4.5,-45.5],[68.0,-47.0],[130.0,-19.05],[130.0,8.0]];
+
+  // Real STL meshes (both Palm-Rest 4-part & Compact 3-part editions!)
+  const stlBottomCompact = parseSTL(STL_B64.bottomCompact, 0.0, "raw");
+  const stlBottomPalm    = parseSTL(STL_B64.bottomPalm,    0.0, "raw");
+  const stlPlate         = parseSTL(STL_B64.plate,        12.5, "raw");
+  const stlTop           = parseSTL(STL_B64.top,           0.0, "top");
+  const stlPalmLid       = parseSTL(STL_B64.palmLid,       0.0, "palm");
+
+  // Part A: 1.5mm Grid Silicone Pads (compact vs full palm-rest bottom)
+  const padCM = new MB();
+  padCM.box(-1.75, 135.25, -51.5, 14.0, -1.5, 0.0, [0.10, 0.13, 0.18, 1]);
+  for (let x = 4; x < 132; x += 10) padCM.box(x, x+3.5, -50, 12.5, -1.56, -1.5, [0.18, 0.23, 0.30, 1]);
+  const meshPadCompact = padCM.build();
+
+  const padPM = new MB();
+  padPM.box(-1.75, 135.25, -109.0, 14.0, -1.5, 0.0, [0.10, 0.13, 0.18, 1]);
+  for (let x = 4; x < 132; x += 10) padPM.box(x, x+3.5, -107, 12.5, -1.56, -1.5, [0.18, 0.23, 0.30, 1]);
+  const meshPadPalm = padPM.build();
+
+  // Part W: Giant Front Counterweight Vault Demo Pack (2 rows x 6x 10g wheel weights = ~240g silver blocks, fits inside 138x48mm vault!)
+  const wtM = new MB();
+  for (let row = 0; row < 2; row++) {{
+    const y0 = row === 0 ? -82.0 : -101.0;
+    const h  = row === 0 ? 5.2 : 3.6; // deeper in rear, slimmer near front!
+    for (let i = 0; i < 6; i++) {{
+      const x0 = 4.0 + i * 21.5;
+      wtM.box(x0, x0 + 19.0, y0, y0 + 16.0, 2.2, 2.2 + h, [0.74, 0.78, 0.84, 1]);
+      wtM.box(x0 + 1.5, x0 + 17.5, y0 + 1.5, y0 + 14.5, 2.2 + h, 2.2 + h + 0.35, [0.86, 0.90, 0.94, 1]);
+    }}
+  }}
+  const meshWeights = wtM.build();
+
+  // Part B: Soldered PCB + RP2040-Zero + Kailh 1511 Hotswap + 12x12x6 Esc + Owlab V3 Stabs
+  const pcbM = new MB();
+  pcbM.box(-3.0, 136.5, -51.0, 15.0, 7.5, 9.1, [0.08, 0.32, 0.52, 1]); // sleek blue JLC PCB!
+  // RP2040-Zero (X: 13.5..31.5, Y_up: -8.5..15.0)
+  pcbM.box(13.5, 31.5, -8.5, 15.0, 9.1, 10.7, [0.09, 0.22, 0.42, 1]);
+  pcbM.box(19.0, 26.0, -2.5, 4.5, 10.7, 11.4, [0.12, 0.13, 0.16, 1]);
+  // USB-C port metal shell
+  pcbM.box(18.0, 27.0, 9.0, 16.2, 9.4, 12.6, [0.80, 0.84, 0.88, 1]);
+  // BOOT button tiny silver dot
+  pcbM.box(17.5, 19.5, 4.0, 6.0, 10.7, 11.5, [0.92, 0.86, 0.72, 1]);
+  // 12x12x6mm Esc switch at (4.5, +6.0)
+  pcbM.box(-1.5, 10.5, 0.0, 12.0, 9.1, 13.3, [0.18, 0.20, 0.24, 1]);
+  pcbM.cylZ(4.5, 6.0, 13.3, 15.1, 3.4, [0.96, 0.40, 0.28, 1]);
+  // 6x Kailh 1511 hotswap sockets underneath PCB (Z = 5.7..7.5)
+  for (const k of KEYS) {{
+    pcbM.box(k.cx - 6.2, k.cx + 5.0, k.cy + 0.5, k.cy + 6.5, 5.7, 7.5, [0.14, 0.14, 0.17, 1]);
+  }}
+  // 2x Owlab V3 2u Milky-White PCB Stabilizers
+  for (const k of KEYS) {{
+    if (!k.stab) continue;
+    const dx = 11.938;
+    for (const s of [-1, 1]) {{
+      pcbM.box(k.cx + s*dx - 3.3, k.cx + s*dx + 3.3, k.cy - 8.5, k.cy + 6.8, 9.1, 17.5, [0.93, 0.91, 0.86, 1]);
+      pcbM.box(k.cx + s*dx - 1.5, k.cx + s*dx + 1.5, k.cy - 1.5, k.cy + 1.5, 17.5, 20.8, [0.96, 0.94, 0.90, 1]);
+    }}
+    pcbM.box(k.cx - dx, k.cx + dx, k.cy - 8.2, k.cy - 6.9, 10.0, 11.3, [0.92, 0.78, 0.32, 1]);
+  }}
+  const meshPCB = pcbM.build();
+
+  // Part C: 5x M2x5/6 Black Screws
+  const scrM = new MB();
+  for (const [mx, my] of MOUNTS) {{
+    scrM.cylZ(mx, my, 4.2, 9.1, 1.0, [0.35, 0.38, 0.44, 1], 10);
+    scrM.cylZ(mx, my, 9.1, 10.4, 2.3, [0.16, 0.18, 0.22, 1], 12);
+  }}
+  const meshScrews = scrM.build();
+
+  // Part D: 6x MX Mechanical Switches
+  const swM = new MB();
+  for (const k of KEYS) {{
+    swM.box(k.cx-6.8, k.cx+6.8, k.cy-6.8, k.cy+6.8, 9.1, 14.1, [0.18, 0.20, 0.24, 1]);
+    swM.box(k.cx-6.4, k.cx+6.4, k.cy-6.4, k.cy+6.4, 14.1, 19.8, [0.84, 0.88, 0.94, 1]);
+    const stemC = k.name === "LShift" ? [0.95, 0.42, 0.48, 1] : [0.32, 0.76, 0.98, 1];
+    swM.box(k.cx-2.1, k.cx+2.1, k.cy-0.65, k.cy+0.65, 19.8, 23.4, stemC);
+    swM.box(k.cx-0.65, k.cx+0.65, k.cy-2.1, k.cy+2.1, 19.8, 23.4, stemC);
+  }}
+  const meshSwitches = swM.build();
+
+  // Part E: 6x Sculpted Keycaps
+  const capM = new MB();
+  for (const k of KEYS) capM.keycap(k.cx, k.cy, k.w, k.prof, k.col, k.homing);
+  const meshCaps = capM.build();
+
+  // Grid
+  const gArr = [];
+  for (let i=-120;i<=120;i+=15) {{ gArr.push(i,-1.6,-90, i,-1.6,90, -120,-1.6,i, 120,-1.6,i); }}
+  const gridBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gArr), gl.STATIC_DRAW);
+
+  // ===================== STEP-BY-STEP ASSEMBLY LOGIC =====================
+  // vis/lift indices: 0=pad, 1=bottom, 2=weights, 3=pcb, 4=screws, 5=plate, 6=switches, 7=top+palmLid, 8=caps
+  const STEPS = [
+    {{
+      title: "底壳贴硅胶垫 + 前仓塞入超大配重",
+      desc: "<strong>第 1 步（底壳 + 配重）</strong>：0 支撑打出 <code>case_bottom_palmrest.stl</code>，底面贴 1.5mm 网格硅胶垫；前方 <strong>138×48mm 独立配重仓</strong>（带实心隔墙完全防短路）可随手塞入 <strong>200g~400g</strong> 汽车配重块、钢条或硬币！",
+      vis:  [1, 1, 1, 0, 0, 0, 0, 0, 0],
+      lift: [0, 0, 14, 0, 0, 0, 0, 0, 0],
+    }},
+    {{
+      title: "焊好 PCB + 拧上 2 组 Owlab V3 卫星轴",
+      desc: "<strong>第 2 步（主板入壳）</strong>：在 PCB 上焊好 RP2040-Zero、6 个凯华 1511 轴座和 12×12×6mm Esc，拧上 2 组 2u 卫星轴后，顺着顶边 14mm USB-C 槽口垂直放进后方主板仓。",
+      vis:  [1, 1, 1, 1, 0, 0, 0, 0, 0],
+      lift: [0, 0, 0, 14, 0, 0, 0, 0, 0],
+    }},
+    {{
+      title: "拧紧 5 颗 M2×6 螺丝固定主板",
+      desc: "<strong>第 3 步（锁紧主板）</strong>：把 5 颗 <code>M2×6</code> 带垫自攻螺丝拧入底壳 5 根 Ø6.2mm 圆形加强筋螺柱（Ø1.65mm X1C 黄金自攻底孔，拧满 4.4mm 咬合牢固不打滑，底下仍留 2.6mm 实心底板）。",
+      vis:  [1, 1, 1, 1, 1, 0, 0, 0, 0],
+      lift: [0, 0, 0, 0, 16, 0, 0, 0, 0],
+    }},
+    {{
+      title: "盖上 1.6mm 圆角实心定位板",
+      desc: "<strong>第 4 步（放定位板）</strong>：把 0 支撑打好的 <code>plate_1.6mm_pla.stl</code>（100% 实心 8 层）轻放在 PCB 上方，卫星轴、RP2040、圆形 Esc 和 5 个 Ø6.2mm 螺丝过孔都已自动避让。",
+      vis:  [1, 1, 1, 1, 1, 1, 0, 0, 0],
+      lift: [0, 0, 0, 0, 0, 16, 0, 0, 0],
+    }},
+    {{
+      title: "咔嗒插入 6 颗 MX 机械轴",
+      desc: "<strong>第 5 步（装轴合体）</strong>：把 6 颗 MX 轴穿过定位板 <code>14.15×14.15mm</code> 方孔按进凯华热插拔座——轴体会自动把定位板和 PCB 牢牢夹紧锁定！",
+      vis:  [1, 1, 1, 1, 1, 1, 1, 0, 0],
+      lift: [0, 0, 0, 0, 0, 0, 18, 0, 0],
+    }},
+    {{
+      title: "咔嗒合上 CNC 齐平上盖 & 独立掌托盖",
+      desc: "<strong>第 6 步（双盖卡扣合体）</strong>：分别把倒扣平打 0 支撑的 <code>top_cover_pla.stl</code> 与 <code>palm_lid_pla.stl</code> 垂直按下！上下盖 100% 齐平只留连续 CNC 腰线；以后想调配重只需从前端撬槽单独掀开掌托盖，不用动主板！",
+      vis:  [1, 1, 1, 1, 1, 1, 1, 1, 0],
+      lift: [0, 0, 0, 0, 0, 0, 0, 22, 0],
+    }},
+    {{
+      title: "装上 6 颗键帽 → 成品完工！",
+      desc: "<strong>第 7 步（完工开打）</strong>：扣上 <code>2.25u LShift</code>、<code>A S D F</code>、<code>2.75u 凸面短空格</code>，左手掌根自然搭在 6° 磨砂掌托上，插线拖入 Vial 1000Hz 固件即可稳如泰山开打《In Falsus》！",
+      vis:  [1, 1, 1, 1, 1, 1, 1, 1, 1],
+      lift: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    }},
+  ];
+
+  const THEMES = [
+    {{ bot: [0.16,0.18,0.22], plate: [0.22,0.25,0.30], top: [0.45,0.49,0.56] }}, // 黑底+太空灰顶
+    {{ bot: [0.14,0.16,0.20], plate: [0.20,0.22,0.26], top: [0.21,0.23,0.28] }}, // 全哑光黑
+    {{ bot: [0.16,0.18,0.22], plate: [0.22,0.25,0.30], top: [0.86,0.85,0.81] }}, // 黑底+象牙白顶
+    {{ bot: [0.15,0.28,0.48], plate: [0.22,0.28,0.38], top: [0.82,0.86,0.90] }}, // 深蓝底+灰白顶
+  ];
+
+  const st = {{
+    edition: "palm", // "palm" or "compact"
+    step: 6,
+    explode: 0,
+    theme: 0,
+    labels: true,
+    xrayTop: false,
+    playing: false,
+    yaw: -0.48, pitch: 0.62, dist: 282, panX: -26, panY: 8,
+    tyaw: -0.48, tpitch: 0.62, tdist: 282, tpanX: -26, tpanY: 8,
+    curLift: [0,0,0,0,0,0,0,0,0],
+  }};
+
+  const stepList = document.getElementById("stepList");
+  const stepDesc = document.getElementById("stepDesc");
+  const stepBadge = document.getElementById("stepBadge");
+  const exRange = document.getElementById("exRange");
+  const exVal = document.getElementById("exVal");
+
+  STEPS.forEach((s, i) => {{
+    const b = document.createElement("button");
+    b.className = "step-btn";
+    b.innerHTML = `<span class="num">${{i+1}}</span><span>${{s.title}}</span>`;
+    b.onclick = () => {{ stopPlay(); setStep(i); }};
+    stepList.appendChild(b);
+  }});
+
+  function setStep(idx) {{
+    st.step = idx;
+    stepBadge.textContent = `${{idx+1}} / ${{STEPS.length}}`;
+    stepDesc.innerHTML = STEPS[idx].desc;
+    [...stepList.children].forEach((b, i) => {{
+      b.className = "step-btn" + (i === idx ? " active" : (i < idx ? " done" : ""));
+    }});
+  }}
+  setStep(6);
+
+  let playTimer = null;
+  const btnPlay = document.getElementById("btnPlay");
+  function stopPlay() {{
+    st.playing = false;
+    btnPlay.textContent = "▶ 自动播放组装";
+    if (playTimer) {{ clearInterval(playTimer); playTimer = null; }}
+  }}
+  btnPlay.onclick = () => {{
+    if (st.playing) {{ stopPlay(); return; }}
+    st.playing = true;
+    st.explode = 0; exRange.value = 0; exVal.textContent = "0%";
+    btnPlay.textContent = "⏸ 暂停播放";
+    let cur = 0;
+    setStep(0);
+    playTimer = setInterval(() => {{
+      cur++;
+      if (cur >= STEPS.length) {{ stopPlay(); return; }}
+      setStep(cur);
+    }}, 2200);
+  }};
+
+  document.getElementById("btnExplodeToggle").onclick = () => {{
+    stopPlay();
+    setStep(6);
+    const target = st.explode > 0.3 ? 0 : 0.85;
+    st.explode = target;
+    exRange.value = Math.round(target * 100);
+    exVal.textContent = exRange.value + "%";
+    st.tdist = target > 0 ? (st.edition === "palm" ? 395 : 355) : (st.edition === "palm" ? 282 : 248);
+    st.tpanY = target > 0 ? 50 : 8;
+  }};
+  exRange.oninput = () => {{
+    stopPlay(); setStep(6);
+    st.explode = exRange.value / 100;
+    exVal.textContent = exRange.value + "%";
+  }};
+
+  const edBadge = document.getElementById("edBadge");
+  const edSub = document.getElementById("edSub");
+  const bottomBar = document.getElementById("bottomBar");
+  function setEdition(ed) {{
+    st.edition = ed;
+    document.querySelectorAll("#edBtns .btn").forEach(x => x.classList.toggle("active", x.dataset.ed === ed));
+    if (ed === "palm") {{
+      edBadge.textContent = "4件套0支撑";
+      edSub.textContent = "外寸 148.5 × 135.0 × 17.5 mm · 一体 6° 磨砂掌托 + 400g 级独立配重仓 + 内藏纯卡扣";
+      bottomBar.innerHTML = "<strong>4 件套掌托版总量：</strong>掌托底壳 87g + 定位板 14g + 键盘上盖 27g + 掌托盖 31g ≈ <strong>159g PETG（全 0 支撑 · X1C 2 盘）</strong> · 左键旋转 / 滚轮缩放";
+      st.tdist = st.explode > 0.2 ? 395 : 282;
+    }} else {{
+      edBadge.textContent = "3件套0支撑";
+      edSub.textContent = "外寸 148.5 × 77.5 × 17.5 mm（含键帽 ~26.2mm）· CNC 齐平腰线 + 圆润前缘大倒角 + 内藏纯卡扣";
+      bottomBar.innerHTML = "<strong>3 件套紧凑版总量：</strong>底壳 59g + 定位板 14g + 齐平卡扣上盖 27g ≈ <strong>100g PETG（全 0 支撑 · X1C 1 盘）</strong> · 左键旋转 / 滚轮缩放";
+      st.tdist = st.explode > 0.2 ? 355 : 248;
+    }}
+  }}
+  document.querySelectorAll("#edBtns .btn").forEach(b => {{
+    b.onclick = () => setEdition(b.dataset.ed);
+  }});
+
+  document.querySelectorAll("#themeBtns .btn").forEach(b => {{
+    b.onclick = () => {{
+      st.theme = Number(b.dataset.theme);
+      document.querySelectorAll("#themeBtns .btn").forEach(x => x.classList.toggle("active", x === b));
+    }};
+  }});
+
+  const vBtns = ["vIso","vTop","vUsb"].map(id => document.getElementById(id));
+  function setV(id, yaw, pitch, dist, px=-26, py=8) {{
+    vBtns.forEach(b => b.classList.toggle("active", b.id === id));
+    st.tyaw=yaw; st.tpitch=pitch; st.tdist=dist; st.tpanX=px; st.tpanY=py;
+  }}
+  document.getElementById("vIso").onclick = () => setV("vIso", -0.48, 0.62, st.edition==="palm"?282:248, -26, 8);
+  document.getElementById("vTop").onclick = () => setV("vTop", 0.0, 1.52, st.edition==="palm"?290:232, -22, 10);
+  document.getElementById("vUsb").onclick = () => setV("vUsb", Math.PI - 0.36, 0.36, 225, 16, 10);
+
+  const bLabels = document.getElementById("bLabels"), bXray = document.getElementById("bXray");
+  bLabels.onclick = () => {{ st.labels = !st.labels; bLabels.classList.toggle("active", st.labels); }};
+  bXray.onclick   = () => {{ st.xrayTop = !st.xrayTop; bXray.classList.toggle("active", st.xrayTop); }};
+
+  window.setAssemblyState = (o) => {{
+    stopPlay();
+    if (typeof o.edition === "string") setEdition(o.edition);
+    if (typeof o.step === "number") setStep(o.step);
+    if (typeof o.explode === "number") {{ st.explode = o.explode; exRange.value = Math.round(o.explode*100); exVal.textContent = exRange.value+"%"; }}
+    if (typeof o.theme === "number") st.theme = o.theme;
+    if (typeof o.yaw === "number") st.yaw = st.tyaw = o.yaw;
+    if (typeof o.pitch === "number") st.pitch = st.tpitch = o.pitch;
+    if (typeof o.dist === "number") st.dist = st.tdist = o.dist;
+    if (typeof o.panX === "number") st.panX = st.tpanX = o.panX;
+    if (typeof o.panY === "number") st.panY = st.tpanY = o.panY;
+    if (typeof o.xrayTop === "boolean") {{ st.xrayTop = o.xrayTop; bXray.classList.toggle("active", st.xrayTop); }}
+    const ex = st.explode;
+    const exOff = [-18*ex, 0, 26*ex, 22*ex, 36*ex, 50*ex, 70*ex, 100*ex, 126*ex];
+    for (let i=0;i<9;i++) st.curLift[i] = ex > 0.01 ? exOff[i] : STEPS[st.step].lift[i];
+    render();
+  }};
+
+  let drag=0, lx=0, ly=0;
+  glCanvas.addEventListener("contextmenu", e => e.preventDefault());
+  glCanvas.addEventListener("mousedown", e => {{ drag = e.button===2?2:1; lx=e.clientX; ly=e.clientY; }});
+  window.addEventListener("mouseup", () => drag=0);
+  window.addEventListener("mousemove", e => {{
+    if (!drag) return;
+    const dx=e.clientX-lx, dy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    if (drag===1) {{ st.tyaw -= dx*0.008; st.tpitch = Math.max(-1.2, Math.min(1.54, st.tpitch + dy*0.008)); }}
+    else {{ st.tpanX -= dx*0.2; st.tpanY += dy*0.2; }}
+  }});
+  glCanvas.addEventListener("wheel", e => {{ e.preventDefault(); st.tdist = Math.max(95, Math.min(440, st.tdist + e.deltaY*0.18)); }}, {{ passive: false }});
+
+  function drawMesh(m, vp, eye, offY, tint, alpha=1.0) {{
+    gl.useProgram(prog);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog, "uMVP"), false, vp);
+    gl.uniform3fv(gl.getUniformLocation(prog, "uOff"), [0, offY, 0]);
+    gl.uniform3fv(gl.getUniformLocation(prog, "uEye"), eye);
+    gl.uniform1f(gl.getUniformLocation(prog, "uAlpha"), alpha);
+    if (tint) {{
+      gl.uniform3fv(gl.getUniformLocation(prog, "uTint"), tint);
+      gl.uniform1f(gl.getUniformLocation(prog, "uUseTint"), 1.0);
+    }} else {{
+      gl.uniform3fv(gl.getUniformLocation(prog, "uTint"), [0,0,0]);
+      gl.uniform1f(gl.getUniformLocation(prog, "uUseTint"), 0.0);
+    }}
+    const lp = gl.getAttribLocation(prog, "aPos"), ln = gl.getAttribLocation(prog, "aNorm"), lc = gl.getAttribLocation(prog, "aCol");
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.posBuf); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.normBuf); gl.enableVertexAttribArray(ln); gl.vertexAttribPointer(ln, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.colBuf); gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 4, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, m.count);
+  }}
+
+  function rrect(ctx, x, y, w, h, r) {{
+    ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+  }}
+
+  function render() {{
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    const w = window.innerWidth, h = window.innerHeight;
+    if (glCanvas.width !== Math.round(w*dpr) || glCanvas.height !== Math.round(h*dpr)) {{
+      glCanvas.width = Math.round(w*dpr); glCanvas.height = Math.round(h*dpr);
+      ovCanvas.width = Math.round(w*dpr); ovCanvas.height = Math.round(h*dpr);
+      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    }}
+    st.yaw += (st.tyaw - st.yaw)*0.14; st.pitch += (st.tpitch - st.pitch)*0.14;
+    st.dist += (st.tdist - st.dist)*0.14; st.panX += (st.tpanX - st.panX)*0.14; st.panY += (st.tpanY - st.panY)*0.14;
+
+    const ex = st.explode;
+    const exOff = [-18*ex, 0, 26*ex, 22*ex, 36*ex, 50*ex, 70*ex, 100*ex, 126*ex];
+    const vis = ex > 0.01 ? [1,1,1,1,1,1,1,1,1] : STEPS[st.step].vis;
+    for (let i=0;i<9;i++) {{
+      const tgtL = ex > 0.01 ? exOff[i] : STEPS[st.step].lift[i];
+      st.curLift[i] += (tgtL - st.curLift[i]) * 0.16;
+    }}
+
+    gl.clearColor(0,0,0,0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const tgt = [st.panX, st.panY, 0];
+    const eye = [
+      tgt[0] + st.dist * Math.cos(st.pitch) * Math.sin(st.yaw),
+      tgt[1] + st.dist * Math.sin(st.pitch),
+      tgt[2] + st.dist * Math.cos(st.pitch) * Math.cos(st.yaw)
+    ];
+    const vp = mul4(persp(34*Math.PI/180, w/h, 1, 1400), lookAt(eye, tgt, [0,1,0]));
+
+    // Grid
+    gl.useProgram(lprog);
+    gl.uniformMatrix4fv(gl.getUniformLocation(lprog, "uMVP"), false, vp);
+    gl.uniform3fv(gl.getUniformLocation(lprog, "uOff"), [0, 0, 0]);
+    gl.uniform4fv(gl.getUniformLocation(lprog, "uCol"), [1,1,1,0.05]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf);
+    const lp = gl.getAttribLocation(lprog, "aPos");
+    gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, gArr.length / 3);
+
+    const th = THEMES[st.theme];
+    const isPalm = st.edition === "palm";
+    if (vis[0]) drawMesh(isPalm ? meshPadPalm : meshPadCompact, vp, eye, st.curLift[0], null, 1.0);
+    if (vis[1]) drawMesh(isPalm ? stlBottomPalm : stlBottomCompact, vp, eye, st.curLift[1], th.bot, 1.0);
+    if (vis[2] && isPalm) drawMesh(meshWeights, vp, eye, st.curLift[2], null, 1.0);
+    if (vis[3]) drawMesh(meshPCB,      vp, eye, st.curLift[3], null, 1.0);
+    if (vis[4]) drawMesh(meshScrews,   vp, eye, st.curLift[4], null, 1.0);
+    if (vis[5]) drawMesh(stlPlate,     vp, eye, st.curLift[5], th.plate, 1.0);
+    if (vis[6]) drawMesh(meshSwitches, vp, eye, st.curLift[6], null, 1.0);
+    if (vis[8]) drawMesh(meshCaps,     vp, eye, st.curLift[8], null, 1.0);
+    if (vis[7]) {{
+      if (st.xrayTop) {{
+        gl.depthMask(false);
+        drawMesh(stlTop, vp, eye, st.curLift[7], th.top, 0.34);
+        if (isPalm) drawMesh(stlPalmLid, vp, eye, st.curLift[7] * 0.72, th.top, 0.34);
+        gl.depthMask(true);
+      }} else {{
+        drawMesh(stlTop, vp, eye, st.curLift[7], th.top, 1.0);
+        if (isPalm) drawMesh(stlPalmLid, vp, eye, st.curLift[7] * 0.72, th.top, 1.0);
+      }}
+    }}
+
+    // 2D Annotations
+    ctx2d.clearRect(0, 0, w, h);
+    if (!st.labels) return;
+    const annos = [];
+    if (ex > 0.25) {{
+      annos.push({{ t: "⑦ 6 颗键帽 (LShift 2.25u / ASDF / Space 2.75u)", a: cadToGL(107, -38, 25 + st.curLift[8]), p: cadToGL(148, -26, 36 + st.curLift[8]), col: "#60a5fa" }});
+      annos.push({{ t: "⑥ CNC 齐平键盘上盖 (top_cover_pla.stl · 0支撑)", a: cadToGL(16, 4, 17 + st.curLift[7]), p: cadToGL(-10, 24, 28 + st.curLift[7]), col: "#e2e8f0" }});
+      if (isPalm) {{
+        annos.push({{ t: "⑥b 独立卡扣掌托盖 (palm_lid_pla.stl · 倒扣磨砂 0支撑)", a: cadToGL(68, -88, 12 + st.curLift[7]*0.72), p: cadToGL(146, -98, 22 + st.curLift[7]*0.72), col: "#f472b6" }});
+        annos.push({{ t: "★ 138×48mm 独立超大配重仓 (可塞 200~400g 稳如砖头)", a: cadToGL(68, -86, 5 + st.curLift[2]), p: cadToGL(-8, -96, 14 + st.curLift[2]), col: "#fbbf24" }});
+      }}
+      annos.push({{ t: "⑤ 6 颗 MX 机械轴 + ④ 圆角 1.6mm 定位板", a: cadToGL(100, 0, 16 + st.curLift[5]), p: cadToGL(154, 10, 18 + st.curLift[5]), col: "#38bdf8" }});
+      annos.push({{ t: "③ 5× M2×6 螺丝 + 焊好卫星轴的 PCB", a: cadToGL(130, -19, 9 + st.curLift[3]), p: cadToGL(156, -18, 10 + st.curLift[3]), col: "#34d399" }});
+      annos.push({{ t: isPalm ? "② 一体掌托底壳 (case_bottom_palmrest.stl)" : "② 紧凑底壳 (case_bottom_0deg_fdm_flat.stl)", a: cadToGL(68, isPalm?-114:-56, 6), p: cadToGL(140, isPalm?-122:-66, 2), col: "#fbbf24" }});
+    }} else if (st.step === 6) {{
+      annos.push({{ t: "圆形倒角 Esc 指窝 (下凹 2.4mm 零误触)", a: cadToGL(4.5, 6.0, 15.1), p: cadToGL(10, 22, 26), col: "#ff7b54" }});
+      annos.push({{ t: "圆形 BOOT 针孔 (RP2040 全隐藏)", a: cadToGL(18.5, 5.0, 17.5), p: cadToGL(52, 26, 36), col: "#58a6ff" }});
+      annos.push({{ t: "连续 CNC 齐平腰线 + 隐藏内卡扣", a: cadToGL(141, -18, 11.5), p: cadToGL(124, 24, 28), col: "#7ee787" }});
+      if (isPalm) {{
+        annos.push({{ t: "6° 一体磨砂掌托 (掀盖即达 400g 独立配重仓)", a: cadToGL(68, -88, 11.2), p: cadToGL(68, -124, 18), col: "#fbbf24" }});
+      }} else {{
+        annos.push({{ t: "前缘圆润防硌手大倒角 (R4.5 外圆角)", a: cadToGL(68, -56.5, 14.8), p: cadToGL(66, -68, 22), col: "#fbbf24" }});
+      }}
+    }}
+    ctx2d.font = "600 11.5px -apple-system, BlinkMacSystemFont, PingFang SC, sans-serif";
+    ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
+    const safeLeft = Math.min(368, w * 0.34);
+    for (const an of annos) {{
+      const pa = projPt(an.a, vp, w, h), pp = projPt(an.p, vp, w, h);
+      if (!pa || !pp) continue;
+      const tw = ctx2d.measureText(an.t).width;
+      const lx = Math.max(safeLeft + tw/2 + 10, Math.min(w - tw/2 - 16, pp[0]));
+      const ly = Math.max(22, Math.min(h - 56, pp[1]));
+      ctx2d.strokeStyle = an.col; ctx2d.lineWidth = 1.5;
+      ctx2d.beginPath(); ctx2d.moveTo(pa[0], pa[1]); ctx2d.lineTo(lx, ly); ctx2d.stroke();
+      ctx2d.fillStyle = an.col; ctx2d.beginPath(); ctx2d.arc(pa[0], pa[1], 3.2, 0, Math.PI*2); ctx2d.fill();
+      ctx2d.fillStyle = "rgba(12, 16, 24, 0.92)";
+      ctx2d.strokeStyle = an.col; ctx2d.lineWidth = 1;
+      rrect(ctx2d, lx-tw/2-7, ly-10, tw+14, 20, 6); ctx2d.fill(); ctx2d.stroke();
+      ctx2d.fillStyle = "#eef2f7"; ctx2d.fillText(an.t, lx, ly);
+    }}
+  }}
+  (function loop() {{ render(); requestAnimationFrame(loop); }})();
+}})();
+</script>
+</body>
+</html>
+"""
+
+out_path = os.path.join(PREVIEW_DIR, "assembly_3d.html")
+with open(out_path, "w", encoding="utf-8") as f:
+    f.write(HTML)
+print("Generated:", out_path, os.path.getsize(out_path), "bytes")

@@ -1,0 +1,30 @@
+{
+  "name": "In Falsus 6K+Esc",
+  "vendorId": "0xFEED",
+  "productId": "0x1F6E",
+  "lighting": "none",
+  "matrix": {
+    "rows": 1,
+    "cols": 7
+  },
+  "layouts": {
+    "keymap": [
+      [
+        "0,6",
+        { "x": 0.75 },
+        "0,1",
+        "0,2",
+        "0,3",
+        "0,4"
+      ],
+      [
+        { "w": 2.25 },
+        "0,0"
+      ],
+      [
+        { "x": 4.25, "w": 2.75 },
+        "0,5"
+      ]
+    ]
+  }
+}
