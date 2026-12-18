@@ -391,6 +391,15 @@ def generate_bottom_case():
 
 
 # ===================== 2. SMOOTH 1.6MM SOLID PLA/PETG SWITCH PLATE =====================
+PLATE_PILLARS = [
+    (117.50,   8.00),  # P1 Top-Right (between F and H5, >6.6mm clear of H5 & >7.6mm clear of F)
+    (130.00, -41.00),  # P2 Bottom-Right (right of Space stab, >4.1mm clear of stab & >16mm clear of H4)
+    ( 21.43, -43.50),  # P3 Bottom-Left (below LShift, >11mm clear of H2 & LShift)
+]
+PLATE_PILLAR_R = 2.80   # Ø5.6mm flat-bottom leveling feet
+PLATE_PILLAR_H = 3.35   # standard MX gap 3.40mm minus 0.05mm FDM margin (never lifts switches off PCB!)
+
+
 def generate_plate_stl():
     px0, px1 = PCB_X0 + 0.25, PCB_X1 - 0.25  # -2.75 .. 136.25 (139.00 mm)
     py0, py1 = PCB_Y0 + 0.25, PCB_Y1 - 0.25  # -50.75 .. 14.75 (65.50 mm)
@@ -400,26 +409,44 @@ def generate_plate_stl():
     for cx, cy, w, stab, name in KEYS:
         plate = plate - box(cx - sw_h, cy - sw_h, -0.5, cx + sw_h, cy + sw_h, 2.2)
         if stab:
-            # Unified 2u Cherry/Owlab PCB stabilizer cutouts
-            plate = plate - box(cx - 15.45, cy - 7.90, -0.5, cx - 8.45, cy + 6.90, 2.2)
-            plate = plate - box(cx + 8.45,  cy - 7.90, -0.5, cx + 15.45, cy + 6.90, 2.2)
-            plate = plate - box(cx - 9.00,  cy - 4.20, -0.5, cx + 9.00, cy + 2.90, 2.2)
+            # Generous FDM-friendly 2u Cherry/Owlab/tall-nut PCB stabilizer cutouts:
+            # - Main housing + front wire-clip ears: 8.0mm wide (+0.5mm/side), down to cy-10.50mm
+            # - Upper tall brass-nut collar tab: 5.7mm wide up to cy+9.60mm (preserves 2.0mm switch top bridges!)
+            plate = plate - box(cx - 15.95, cy - 10.50, -0.5, cx - 7.95, cy + 6.90, 2.2)
+            plate = plate - box(cx + 7.95,  cy - 10.50, -0.5, cx + 15.95, cy + 6.90, 2.2)
+            plate = plate - box(cx - 14.80, cy + 6.50,  -0.5, cx - 9.10, cy + 9.60, 2.2)
+            plate = plate - box(cx + 9.10,  cy + 6.50,  -0.5, cx + 14.80, cy + 9.60, 2.2)
+            plate = plate - box(cx - 9.00,  cy - 4.20,  -0.5, cx + 9.00, cy + 2.90, 2.2)
 
-    # RP2040-Zero top-open rounded clearance window
-    rp_cut = extrude_poly(rounded_rect_pts(RP_X0 - 1.0, RP_Y0 - 1.0, RP_X1 + 1.0, py1 + 2.0, 1.5, segs=8), -0.5, 2.2)
-    plate = plate - rp_cut
-
-    # Circular Esc clearance hole (Ø10.2mm)
-    plate = plate - cyl(ESC_POS[0], ESC_POS[1], -0.5, 2.2, 5.10, 5.10, segs=36)
+    # Merged top-left Esc (12x12x6mm full square body!) + RP2040-Zero top-open clearance bay
+    # Clears 4.3mm tall 12x12 Esc base (no left-side plate lift!) & RP2040-Zero + header pins cleanly
+    esc_bay = box(px0 - 2.0, -0.70, -0.5, 11.50, py1 + 2.0, 2.2)
+    rp_cut = extrude_poly(rounded_rect_pts(11.20, RP_Y0 - 0.95, RP_X1 + 1.2, py1 + 2.0, 1.2, segs=8), -0.5, 2.2)
+    plate = plate - esc_bay - rp_cut
 
     # 5x Circular M2 screwdriver/washer-head clearance holes (Ø6.2mm)
     for mx, my in MOUNT_HOLES:
         plate = plate - cyl(mx, my, -0.5, 2.2, 3.10, 3.10, segs=32)
 
+    # 3x Underside leveling support pillars (Z = -3.35 .. 0.00mm, touching bare PCB solder mask!)
+    for sx, sy in PLATE_PILLARS:
+        plate = plate + cyl(sx, sy, -PLATE_PILLAR_H, 0.20, PLATE_PILLAR_R, PLATE_PILLAR_R, segs=32)
+
+    # Pre-flip 180 deg around X axis (y_mid = -18.00, z_top = 1.60) so flat plate top sits at Z=0 on PEI bed
+    # and the 3 leveling pillars point straight UP -> 100% 0-SUPPORT FDM printing!
+    # Inverse in 3D viewer: y_world = -36.00 - y_stl, z_world = 14.10 - z_stl
+    y_mid = 0.5 * (py0 + py1)  # -18.00
+    flip_mat = np.array([
+        [1.0,  0.0,  0.0, 0.0],
+        [0.0, -1.0,  0.0, 2.0 * y_mid],
+        [0.0,  0.0, -1.0, 1.60],
+    ], dtype=np.float64)
+    plate_print = plate.transform(flip_mat)
+
     return export_manifold_stl(
-        plate,
+        plate_print,
         os.path.join(OUT_DIR, "plate_1.6mm_pla.stl"),
-        "In Falsus 6K+Esc v2 1.6mm Solid Switch Plate FDM 14.15mm (0-Support)",
+        "In Falsus 6K+Esc v3 1.6mm Plate + 3x 3.35mm Pillars (Pre-Flipped 0-Support)",
     )
 
 

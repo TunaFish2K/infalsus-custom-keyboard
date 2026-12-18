@@ -272,7 +272,7 @@ HTML = f"""<!DOCTYPE html>
     for (let i = 0; i < n; i++) {{
       const b = 84 + i * 50;
       let nx = dv.getFloat32(b, true), ny = dv.getFloat32(b+4, true), nz = dv.getFloat32(b+8, true);
-      if (mode === "top") {{ ny = -ny; nz = -nz; }}
+      if (mode === "top" || mode === "plate") {{ ny = -ny; nz = -nz; }}
       else if (mode === "palm") {{
         const nyL = -ny, nzL = -nz;
         ny = nyL * PALM_CA - nzL * PALM_SA;
@@ -286,6 +286,9 @@ HTML = f"""<!DOCTYPE html>
         if (mode === "top") {{
           vy = 2 * yMid - vy;
           vz = 17.50 - vz;
+        }} else if (mode === "plate") {{
+          vy = -36.00 - vy;
+          vz = 14.10 - vz;
         }} else if (mode === "palm") {{
           const uL = 2 * PALM_U_MID - vy;
           const wL = PALM_W_TOP - vz;
@@ -394,7 +397,7 @@ HTML = f"""<!DOCTYPE html>
   // Real STL meshes (both Palm-Rest 4-part & Compact 3-part editions!)
   const stlBottomCompact = parseSTL(STL_B64.bottomCompact, 0.0, "raw");
   const stlBottomPalm    = parseSTL(STL_B64.bottomPalm,    0.0, "raw");
-  const stlPlate         = parseSTL(STL_B64.plate,        12.5, "raw");
+  const stlPlate         = parseSTL(STL_B64.plate,         0.0, "plate");
   const stlTop           = parseSTL(STL_B64.top,           0.0, "top");
   const stlPalmLid       = parseSTL(STL_B64.palmLid,       0.0, "palm");
 
