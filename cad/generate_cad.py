@@ -409,14 +409,14 @@ def generate_plate_stl():
     for cx, cy, w, stab, name in KEYS:
         plate = plate - box(cx - sw_h, cy - sw_h, -0.5, cx + sw_h, cy + sw_h, 2.2)
         if stab:
-            # Generous FDM-friendly 2u Cherry/Owlab/tall-nut PCB stabilizer cutouts:
-            # - Main housing + front wire-clip ears: 8.0mm wide (+0.5mm/side), down to cy-10.50mm
-            # - Upper tall brass-nut collar tab: 5.7mm wide up to cy+9.60mm (preserves 2.0mm switch top bridges!)
-            plate = plate - box(cx - 15.95, cy - 10.50, -0.5, cx - 7.95, cy + 6.90, 2.2)
-            plate = plate - box(cx + 7.95,  cy - 10.50, -0.5, cx + 15.95, cy + 6.90, 2.2)
+            # Generous FDM-friendly 2u PCB screw-in stabilizer cutouts (no plate-mount side slot,
+            # keeping continuous 1.12mm vertical switch-frame walls anchored solidly to the main plate!):
+            # - Main housing + front wire-clip ears: 7.80mm wide (cx±8.20..16.00), down to cy-10.50mm
+            # - Upper tall brass-nut collar tab: 5.70mm wide (cx±9.10..14.80) up to cy+9.60mm
+            plate = plate - box(cx - 16.00, cy - 10.50, -0.5, cx - 8.20, cy + 6.90, 2.2)
+            plate = plate - box(cx + 8.20,  cy - 10.50, -0.5, cx + 16.00, cy + 6.90, 2.2)
             plate = plate - box(cx - 14.80, cy + 6.50,  -0.5, cx - 9.10, cy + 9.60, 2.2)
             plate = plate - box(cx + 9.10,  cy + 6.50,  -0.5, cx + 14.80, cy + 9.60, 2.2)
-            plate = plate - box(cx - 9.00,  cy - 4.20,  -0.5, cx + 9.00, cy + 2.90, 2.2)
 
     # Merged top-left Esc (12x12x6mm full square body!) + RP2040-Zero top-open clearance bay
     # Clears 4.3mm tall 12x12 Esc base (no left-side plate lift!) & RP2040-Zero + header pins cleanly
