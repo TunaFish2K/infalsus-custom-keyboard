@@ -392,11 +392,12 @@ def generate_bottom_case():
 
 # ===================== 2. SMOOTH 1.6MM SOLID PLA/PETG SWITCH PLATE =====================
 PLATE_PILLARS = [
-    (117.50,   8.00),  # P1 Top-Right (between F and H5, >6.6mm clear of H5 & >7.6mm clear of F)
-    (130.00, -41.00),  # P2 Bottom-Right (right of Space stab, >4.1mm clear of stab & >16mm clear of H4)
-    ( 21.43, -43.50),  # P3 Bottom-Left (below LShift, >11mm clear of H2 & LShift)
+    # (cx, cy, radius_mm)
+    (117.50,   8.00, 2.80),  # P1 Top-Right (between F and H5, >6.6mm clear of H5 & >7.6mm clear of F)
+    (130.00, -41.00, 2.80),  # P2 Bottom-Right (right of Space stab, >4.1mm clear of stab & >16mm clear of H4)
+    ( 21.43, -43.50, 2.80),  # P3 Bottom-Left (below LShift, >11mm clear of H2 & LShift)
+    ( 38.00,  11.00, 2.50),  # P4 Top-Left of ASDF (above A, >2.8mm clear of RP2040 & >1.4mm clear of A)
 ]
-PLATE_PILLAR_R = 2.80   # Ø5.6mm flat-bottom leveling feet
 PLATE_PILLAR_H = 3.35   # standard MX gap 3.40mm minus 0.05mm FDM margin (never lifts switches off PCB!)
 
 
@@ -428,12 +429,12 @@ def generate_plate_stl():
     for mx, my in MOUNT_HOLES:
         plate = plate - cyl(mx, my, -0.5, 2.2, 3.10, 3.10, segs=32)
 
-    # 3x Underside leveling support pillars (Z = -3.35 .. 0.00mm, touching bare PCB solder mask!)
-    for sx, sy in PLATE_PILLARS:
-        plate = plate + cyl(sx, sy, -PLATE_PILLAR_H, 0.20, PLATE_PILLAR_R, PLATE_PILLAR_R, segs=32)
+    # 4x Underside leveling support pillars (Z = -3.35 .. 0.00mm, touching bare PCB solder mask!)
+    for sx, sy, sr in PLATE_PILLARS:
+        plate = plate + cyl(sx, sy, -PLATE_PILLAR_H, 0.20, sr, sr, segs=32)
 
     # Pre-flip 180 deg around X axis (y_mid = -18.00, z_top = 1.60) so flat plate top sits at Z=0 on PEI bed
-    # and the 3 leveling pillars point straight UP -> 100% 0-SUPPORT FDM printing!
+    # and the 4 leveling pillars point straight UP -> 100% 0-SUPPORT FDM printing!
     # Inverse in 3D viewer: y_world = -36.00 - y_stl, z_world = 14.10 - z_stl
     y_mid = 0.5 * (py0 + py1)  # -18.00
     flip_mat = np.array([
@@ -446,7 +447,7 @@ def generate_plate_stl():
     return export_manifold_stl(
         plate_print,
         os.path.join(OUT_DIR, "plate_1.6mm_pla.stl"),
-        "In Falsus 6K+Esc v3 1.6mm Plate + 3x 3.35mm Pillars (Pre-Flipped 0-Support)",
+        "In Falsus 6K+Esc v3 1.6mm Plate + 4x 3.35mm Pillars (Pre-Flipped 0-Support)",
     )
 
 
