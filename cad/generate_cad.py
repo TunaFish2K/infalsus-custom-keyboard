@@ -101,6 +101,50 @@ PRY_Y0, PRY_Y1 = -27.0, -11.0
 CW_X0, CW_X1 = 12.00, 122.00
 CW_Y0, CW_Y1 = -41.00, -1.00
 
+# 6x Recessed anti-slip foot pockets on bottom face (for ubiquitous Taobao Ø15x2.0mm flat black 3M silicone pads!)
+# 1.0mm deep recess hides 100% of adhesive & lower half of silicone; 1.0mm clean silicone protrudes!
+FOOT_RECESS_R = 7.80   # Ø15.6mm CAD (+0.6mm diametral margin for Ø15.0mm die-cut pads)
+FOOT_RECESS_D = 1.00   # 1.00mm deep (leaves >=1.20mm solid floor in palm vault & >=2.30mm in PCB bay!)
+FEET_COMPACT = [
+    (  6.00,   9.00), ( 66.75,   9.00), (116.00,   9.00),
+    ( 19.00, -46.50), ( 85.00, -46.50), (127.00, -46.50),
+]
+FEET_PALM = [
+    (  6.00,   9.00), ( 66.75,   9.00), (116.00,   9.00),
+    (  6.00, -103.00), ( 66.75, -103.00), (127.00, -103.00),
+]
+
+# Kailh PG151101S11 hotswap socket anti-popout support anvils on bottom case floor:
+# Kailh black plastic body bottom sits at Z = 7.50 - 1.80 = 5.70mm; anvil stops at Z = 5.45mm (0.25mm nominal safety gap ->
+# never lifts PCB off M2 bosses, yet dead-stops sockets before solder pads can ever peel during switch insertion!)
+SOCKET_ANVIL_Z = 5.45
+
+
+def _add_socket_anvils(body):
+    """Add 6x Kailh 1511 underside support anvils (Z_FLOOR .. SOCKET_ANVIL_Z) directly under black plastic housings."""
+    # In CAD Y_up, Kailh Pin 1 barrel = (cx - 3.81, cy + 2.54), Pin 2 barrel = (cx + 2.54, cy + 5.08)
+    # Clears solder pads (>=0.38mm), center stem (>=0.48mm), 5-pin legs (>=1.5mm), stabs (>6mm) & M2 bosses (>20mm)!
+    for cx, cy, w, stab, name in KEYS:
+        p1x, p1y = cx - 3.81, cy + 2.54
+        p2x, p2y = cx + 2.54, cy + 5.08
+        c1 = cyl(p1x, p1y, Z_FLOOR - 0.2, SOCKET_ANVIL_Z, 2.05, 2.05, segs=28)
+        c2 = cyl(p2x, p2y, Z_FLOOR - 0.2, SOCKET_ANVIL_Z, 2.05, 2.05, segs=28)
+        # CCW diagonal bridge connecting the two barrels directly under the Kailh plastic body
+        dx, dy = p2x - p1x, p2y - p1y
+        L = math.hypot(dx, dy)
+        nx, ny = -dy / L * 1.55, dx / L * 1.55
+        bridge_pts = [(p1x - nx, p1y - ny), (p2x - nx, p2y - ny), (p2x + nx, p2y + ny), (p1x + nx, p1y + ny)]
+        bridge = extrude_poly(bridge_pts, Z_FLOOR - 0.2, SOCKET_ANVIL_Z)
+        body = body + c1 + c2 + bridge
+    return body
+
+
+def _cut_foot_recesses(body, feet_coords):
+    """Carve 1.0mm deep Ø15.6mm circular recesses into bottom face (Z=0) for Ø15x2mm 3M silicone foot pads."""
+    for fx, fy in feet_coords:
+        body = body - cyl(fx, fy, -0.20, FOOT_RECESS_D, FOOT_RECESS_R, FOOT_RECESS_R, segs=36)
+    return body
+
 
 # ===================== 2D POLYGON & 3D SOLID HELPERS =====================
 def rounded_rect_pts(x0, y0, x1, y1, r, segs=12):
@@ -389,6 +433,8 @@ def generate_bottom_case():
         (Z_SPLIT + 0.20, OUT_X1 - 1.0, PRY_Y0,       OUT_X1 + 0.5, PRY_Y1,       0.2),
     ], segs=4)
     body = body - pry_l - pry_r
+    body = _add_socket_anvils(body)
+    body = _cut_foot_recesses(body, FEET_COMPACT)
 
     return export_manifold_stl(
         body,
@@ -733,6 +779,8 @@ def generate_bottom_palmrest():
         (Z_SPLIT + 0.20, PALM_PRY_X0,       PALM_Y0 - 0.5, PALM_PRY_X1,       PALM_Y0 + 1.0, 0.2),
     ], segs=4)
     body = body - pry_l - pry_r - pry_f
+    body = _add_socket_anvils(body)
+    body = _cut_foot_recesses(body, FEET_PALM)
 
     return export_manifold_stl(
         body,

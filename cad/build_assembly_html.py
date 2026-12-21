@@ -442,22 +442,24 @@ HTML = f"""<!DOCTYPE html>
   ];
   const MOUNTS = [[4.5,-5.0],[4.5,-45.5],[68.0,-47.0],[130.0,-19.05],[130.0,8.0]];
 
-  // Real STL meshes (both Monolithic Palm-Rest 3-part & Compact 3-part editions!)
+  // Real STL meshes (Monolithic Palm-Rest 3-part & Compact 3-part!)
   const stlBottomCompact = parseSTL(STL_B64.bottomCompact, 0.0, "raw");
   const stlBottomPalm    = parseSTL(STL_B64.bottomPalm,    0.0, "raw");
   const stlPlate         = parseSTL(STL_B64.plate,         0.0, "plate");
   const stlTopCompact    = parseSTL(STL_B64.topCompact,    0.0, "top");
   const stlTopPalm       = parseSTL(STL_B64.topPalm,       0.0, "topPalm");
 
-  // Part A: 1.5mm Grid Silicone Pads (compact vs full palm-rest bottom)
+  // Part A: 6x Ø15x2.0mm Die-Cut Round Silicone Foot Pads seated inside 1.0mm bottom recesses (0 exposed glue!)
   const padCM = new MB();
-  padCM.box(-1.75, 135.25, -51.5, 14.0, -1.5, 0.0, [0.10, 0.13, 0.18, 1]);
-  for (let x = 4; x < 132; x += 10) padCM.box(x, x+3.5, -50, 12.5, -1.56, -1.5, [0.18, 0.23, 0.30, 1]);
+  for (const [fx, fy] of [[6,9],[66.75,9],[116,9],[19,-46.5],[85,-46.5],[127,-46.5]]) {{
+    padCM.cylZ(fx, fy, -1.0, 1.0, 7.5, [0.10, 0.13, 0.18, 1], 24);
+  }}
   const meshPadCompact = padCM.build();
 
   const padPM = new MB();
-  padPM.box(-1.75, 135.25, -109.0, 14.0, -1.5, 0.0, [0.10, 0.13, 0.18, 1]);
-  for (let x = 4; x < 132; x += 10) padPM.box(x, x+3.5, -107, 12.5, -1.56, -1.5, [0.18, 0.23, 0.30, 1]);
+  for (const [fx, fy] of [[6,9],[66.75,9],[116,9],[6,-103],[66.75,-103],[127,-103]]) {{
+    padPM.cylZ(fx, fy, -1.0, 1.0, 7.5, [0.10, 0.13, 0.18, 1], 24);
+  }}
   const meshPadPalm = padPM.build();
 
   // Part W: Giant Open Counterweight Vault Demo Pack (2 rows x 6 stacks x 7x 1-jiao stainless steel coins = 84 coins ≈ 269g!)
@@ -536,8 +538,8 @@ HTML = f"""<!DOCTYPE html>
   // vis/lift indices: 0=pad, 1=bottom, 2=weights, 3=pcb, 4=screws, 5=plate, 6=switches, 7=top+palmLid, 8=caps
   const STEPS = [
     {{
-      title: "底壳贴硅胶垫 + 前仓塞入硬币/配重",
-      desc: "<strong>第 1 步（底壳 + 大平仓配重）</strong>：0 支撑打出 <code>case_bottom_palmrest.stl</code>，底面贴 1.5mm 网格硅胶垫；前方 <strong>140×50×12.9mm 均匀大平仓</strong>（带实心隔墙防短路）可整齐码放 <strong>12 摞×7 枚一角不锈钢硬币（≈269g）</strong> 或任意配重块！",
+      title: "底壳装 6 粒防滑圆脚贴 + 前仓码硬币",
+      desc: "<strong>第 1 步（底壳 + 防滑沉槽 + 轴座支撑砧）</strong>：0 支撑打出 <code>case_bottom_palmrest.stl</code>，底面 6 颗 <code>Ø15.6×1.0mm</code> 沉槽直接贴入现货 <strong>Ø15×2mm 圆形硅胶脚垫</strong>（免剪刀零露胶）；主板仓自带 <strong>6 组凯华轴座防顶脱支撑砧</strong>；前方大平仓可码 <strong>84~98 枚一角硬币（269~314g）</strong>！",
       vis:  [1, 1, 1, 0, 0, 0, 0, 0, 0],
       lift: [0, 0, 14, 0, 0, 0, 0, 0, 0],
     }},
