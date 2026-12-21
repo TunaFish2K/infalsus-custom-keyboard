@@ -63,7 +63,8 @@ KEYS = [
 ]
 
 ESC_POS = (4.50, 6.00)           # 12x12x6mm vertical tactile switch (top @ Z=15.10mm)
-BOOT_POS = (18.50, 4.20)         # RP2040-Zero BOOTSEL button (v2: shifted -0.80mm to match real hardware)
+BOOT_POS  = (18.00, -1.80)       # RP2040-Zero BOOTSEL button (exact Waveshare STEP: Pin5 (22.50,2.45) + (-4.50,-4.25))
+RESET_POS = (27.00, -1.80)       # RP2040-Zero RESET button   (exact Waveshare STEP: Pin5 (22.50,2.45) + (+4.50,-4.25))
 RP_X0, RP_X1 = 13.50, 31.50
 RP_Y0, RP_Y1 = -8.50, 15.00
 
@@ -634,10 +635,11 @@ def generate_top_cover():
     esc_funnel = cyl(ESC_POS[0], ESC_POS[1], 15.20, Z_TOP + 0.20, 5.20, 7.70, segs=48)
     top = top - esc_bore - esc_funnel
 
-    # ---- CIRCULAR BOOTSEL PINHOLE (Ø3.2mm + 0.6mm 45-deg top chamfer) ----
-    boot_hole = cyl(BOOT_POS[0], BOOT_POS[1], Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.60, 1.60, segs=32)
-    boot_ch = cyl(BOOT_POS[0], BOOT_POS[1], Z_TOP - 0.60, Z_TOP + 0.2, 1.60, 2.40, segs=32)
-    top = top - boot_hole - boot_ch
+    # ---- DUAL CIRCULAR BOOT & RESET PINHOLES (Ø3.4mm + 0.5mm 45-deg top chamfer) ----
+    for bx, by in (BOOT_POS, RESET_POS):
+        pin_hole = cyl(bx, by, Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.70, 1.70, segs=32)
+        pin_ch = cyl(bx, by, Z_TOP - 0.50, Z_TOP + 0.2, 1.70, 2.40, segs=32)
+        top = top - pin_hole - pin_ch
 
     # ---- REAR USB-C RECESSED PORT BAY (cuts outer 2.3mm back bezel cleanly -> 0 supports, fits thick plugs!) ----
     # Note: top deck STILL covers Y = 15.0..17.70 directly over the RP2040-Zero!
@@ -912,10 +914,11 @@ def generate_top_cover_palmrest():
     esc_funnel = cyl(ESC_POS[0], ESC_POS[1], 15.20, Z_TOP + 0.20, 5.20, 7.70, segs=48)
     top = top - esc_bore - esc_funnel
 
-    # 6. Circular BOOTSEL Pinhole (Ø3.2mm + 0.6mm 45-deg top chamfer)
-    boot_hole = cyl(BOOT_POS[0], BOOT_POS[1], Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.60, 1.60, segs=32)
-    boot_ch = cyl(BOOT_POS[0], BOOT_POS[1], Z_TOP - 0.60, Z_TOP + 0.2, 1.60, 2.40, segs=32)
-    top = top - boot_hole - boot_ch
+    # 6. Dual Circular BOOT & RESET Pinholes (Ø3.4mm + 0.5mm 45-deg top chamfer)
+    for bx, by in (BOOT_POS, RESET_POS):
+        pin_hole = cyl(bx, by, Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.70, 1.70, segs=32)
+        pin_ch = cyl(bx, by, Z_TOP - 0.50, Z_TOP + 0.2, 1.70, 2.40, segs=32)
+        top = top - pin_hole - pin_ch
 
     # 7. Rear USB-C Recessed Port Bay + Matching Left/Right/Front-Center Pry Grooves
     top = top - box(USBC_X0, in_y1, Z_SPLIT - 0.5, USBC_X1, OUT_Y1 + 1.0, Z_TOP + 0.5)

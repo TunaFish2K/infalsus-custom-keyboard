@@ -482,8 +482,12 @@ HTML = f"""<!DOCTYPE html>
   pcbM.box(19.0, 26.0, -2.5, 4.5, 10.7, 11.4, [0.12, 0.13, 0.16, 1]);
   // USB-C port metal shell
   pcbM.box(18.0, 27.0, 9.0, 16.2, 9.4, 12.6, [0.80, 0.84, 0.88, 1]);
-  // BOOT button tiny silver dot (v2: shifted -0.80mm to Y=4.2)
-  pcbM.box(17.5, 19.5, 3.2, 5.2, 10.7, 11.5, [0.92, 0.86, 0.72, 1]);
+  // BOOT (left: 18.0,-1.8) & RESET (right: 27.0,-1.8) tactile buttons + center WS2812 RGB LED (exact Waveshare STEP)
+  pcbM.box(16.2, 19.8, -3.5, -0.1, 10.7, 11.7, [0.75, 0.77, 0.80, 1]);
+  pcbM.cylZ(18.0, -1.8, 11.7, 12.3, 1.45, [0.95, 0.94, 0.90, 1], 14);
+  pcbM.box(25.2, 28.8, -3.5, -0.1, 10.7, 11.7, [0.75, 0.77, 0.80, 1]);
+  pcbM.cylZ(27.0, -1.8, 11.7, 12.3, 1.45, [0.95, 0.94, 0.90, 1], 14);
+  pcbM.box(21.7, 23.3, -2.1, -0.5, 10.7, 11.3, [0.92, 0.95, 0.85, 1]);
   // 12x12x6mm Esc switch at (4.5, +6.0)
   pcbM.box(-1.5, 10.5, 0.0, 12.0, 9.1, 13.3, [0.18, 0.20, 0.24, 1]);
   pcbM.cylZ(4.5, 6.0, 13.3, 15.1, 3.4, [0.96, 0.40, 0.28, 1]);
@@ -900,7 +904,7 @@ HTML = f"""<!DOCTYPE html>
       annos.push({{ t: isPalm ? "② 一体掌托底壳 (case_bottom_palmrest.stl)" : "② 紧凑底壳 (case_bottom_0deg_fdm_flat.stl)", a: cadToGL(68, isPalm?-114:-56, 6), p: cadToGL(140, isPalm?-122:-66, 2), col: "#fbbf24" }});
     }} else if (st.step === 6) {{
       annos.push({{ t: "圆形倒角 Esc 指窝 + 内套筒遮绿板", a: cadToGL(4.5, 6.0, 15.1), p: cadToGL(10, 22, 26), col: "#ff7b54" }});
-      annos.push({{ t: "圆形 BOOT 针孔 (RP2040 全隐藏)", a: cadToGL(18.5, 4.2, 17.5), p: cadToGL(52, 26, 36), col: "#58a6ff" }});
+      annos.push({{ t: "BOOT / RESET 双针孔 (左BOOT右RESET)", a: cadToGL(18.0, -1.8, 17.5), p: cadToGL(48, 24, 34), col: "#58a6ff" }});
       annos.push({{ t: "连续 CNC 齐平腰线 + 隐藏内卡扣", a: cadToGL(141, -18, 11.5), p: cadToGL(124, 24, 28), col: "#7ee787" }});
       if (isPalm) {{
         annos.push({{ t: "0° 一体无缝磨砂掌托 (12.9mm 均匀大平仓)", a: cadToGL(68, -88, 17.5), p: cadToGL(68, -124, 24), col: "#fbbf24" }});
