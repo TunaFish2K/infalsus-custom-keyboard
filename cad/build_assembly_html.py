@@ -16,14 +16,14 @@ def _b64(fn):
 B64_BOTTOM_COMPACT = _b64("case_bottom_0deg_fdm_flat.stl")
 B64_BOTTOM_PALM    = _b64("case_bottom_palmrest.stl")
 B64_PLATE          = _b64("plate_1.6mm_pla.stl")
-B64_TOP            = _b64("top_cover_pla.stl")
-B64_PALM_LID       = _b64("palm_lid_pla.stl")
+B64_TOP_COMPACT    = _b64("top_cover_pla.stl")
+B64_TOP_PALM       = _b64("top_cover_palmrest.stl")
 
 HTML = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>In Falsus 6K+Esc — 完整外壳 & 3D 交互组装说明书</title>
 <style>
   :root {{
@@ -35,7 +35,7 @@ HTML = f"""<!DOCTYPE html>
     --green: #3fb950;
     --orange: #ff7b54;
   }}
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
   html, body {{
     width: 100%; height: 100%; overflow: hidden;
     background: radial-gradient(circle at 58% 45%, #20293a 0%, #0c0f15 78%);
@@ -43,7 +43,10 @@ HTML = f"""<!DOCTYPE html>
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     user-select: none;
   }}
-  #gl, #ov {{ position: fixed; inset: 0; width: 100%; height: 100%; display: block; }}
+  .stage {{ position: fixed; inset: 0; width: 100%; height: 100%; }}
+  #gl, #ov {{ position: absolute; inset: 0; width: 100%; height: 100%; display: block; }}
+  #gl {{ touch-action: none; cursor: grab; }}
+  #gl:active {{ cursor: grabbing; }}
   #ov {{ pointer-events: none; }}
 
   .hud {{
@@ -52,7 +55,7 @@ HTML = f"""<!DOCTYPE html>
     border-radius: 14px; padding: 15px; backdrop-filter: blur(12px);
     box-shadow: 0 14px 40px rgba(0,0,0,0.48);
   }}
-  .title {{ font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }}
+  .title {{ font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
   .badge {{
     font-size: 11px; padding: 2px 7px; border-radius: 999px;
     background: rgba(63,185,80,0.18); color: #7ee787; border: 1px solid rgba(63,185,80,0.4);
@@ -60,7 +63,7 @@ HTML = f"""<!DOCTYPE html>
   .sub {{ font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; }}
 
   .sec {{ margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border); }}
-  .lbl {{ font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.4px; margin-bottom: 7px; display: flex; justify-content: space-between; }}
+  .lbl {{ font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.4px; margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center; }}
 
   .steps {{ display: flex; flex-direction: column; gap: 5px; }}
   .step-btn {{
@@ -100,8 +103,8 @@ HTML = f"""<!DOCTYPE html>
   .btn.play {{ background: rgba(63,185,80,0.18); border-color: rgba(63,185,80,0.5); color: #9be9a8; font-weight: 600; }}
 
   .slider-row {{ display: flex; align-items: center; gap: 8px; }}
-  .slider-row input {{ flex: 1; accent-color: var(--accent); cursor: pointer; }}
-  .sval {{ font-size: 12px; color: var(--accent); width: 36px; text-align: right; font-variant-numeric: tabular-nums; }}
+  .slider-row input {{ flex: 1; accent-color: var(--accent); cursor: pointer; height: 28px; }}
+  .sval {{ font-size: 12px; color: var(--accent); width: 38px; text-align: right; font-variant-numeric: tabular-nums; }}
 
   .bottom-bar {{
     position: fixed; bottom: 14px; right: 14px;
@@ -109,18 +112,65 @@ HTML = f"""<!DOCTYPE html>
     border-radius: 10px; padding: 8px 13px; font-size: 11.5px; color: var(--muted);
   }}
   .bottom-bar strong {{ color: var(--text); }}
+  .mobile-footer {{
+    display: none; margin-top: 12px; padding: 10px 11px; border-radius: 9px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    font-size: 11.5px; line-height: 1.5; color: var(--muted);
+  }}
+  .mobile-footer strong {{ color: var(--text); }}
+  .gesture-tip {{
+    display: none; font-size: 11px; color: var(--muted); text-align: center;
+    padding: 5px 10px; background: rgba(12, 16, 24, 0.92);
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }}
+
+  /* ===================== MOBILE RESPONSIVE (NO FLOATING TABS / STACKED VIEWPORT) ===================== */
+  @media (max-width: 820px) {{
+    html, body {{
+      height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+      background: #0c0f15;
+    }}
+    .stage {{
+      position: relative; inset: auto;
+      width: 100%; height: 46dvh; min-height: 250px; max-height: 430px;
+      flex-shrink: 0;
+      background: radial-gradient(circle at 50% 48%, #20293a 0%, #0c0f15 82%);
+    }}
+    .gesture-tip {{ display: block; }}
+    .hud {{
+      position: static; top: auto; left: auto;
+      width: 100%; max-height: none; flex: 1; min-height: 0;
+      overflow-y: auto; -webkit-overflow-scrolling: touch;
+      border-radius: 0; border: none; box-shadow: none;
+      backdrop-filter: none; background: #10141c;
+      padding: 13px 14px calc(22px + env(safe-area-inset-bottom, 0px));
+    }}
+    .title {{ font-size: 16px; }}
+    .sub {{ font-size: 12px; }}
+    .lbl {{ font-size: 12px; }}
+    .btn {{ padding: 9.5px 8px; font-size: 12.5px; border-radius: 9px; }}
+    .step-btn {{ padding: 9px 10px; font-size: 12.8px; border-radius: 9px; }}
+    .num {{ width: 22px; height: 22px; font-size: 11.5px; }}
+    .desc-card {{ font-size: 12.5px; padding: 10px 11px; }}
+    .bottom-bar {{ display: none; }}
+    .mobile-footer {{ display: block; }}
+  }}
 </style>
 </head>
 <body>
-<canvas id="gl"></canvas>
-<canvas id="ov"></canvas>
+<div class="stage" id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="ov"></canvas>
+</div>
+<div class="gesture-tip">单指拖动旋转 · 双指捏合缩放 / 平移 · 下方滑动切换步骤</div>
 
 <div class="hud">
-  <div class="title">CNC 完整外壳 & 3D 组装图 <span class="badge" id="edBadge">4件套0支撑</span></div>
-  <div class="sub" id="edSub">外寸 148.5 × 135.0 × 17.5 mm · 一体 6° 磨砂掌托 + 400g 级独立配重仓 + 内藏纯卡扣</div>
+  <div class="title">CNC 完整外壳 & 3D 组装图 <span class="badge" id="edBadge">3件套0支撑</span></div>
+  <div class="sub" id="edSub">外寸 148.5 × 135.0 × 17.5 mm · 0° 一体无缝磨砂上盖 + 12.9mm 均匀大平配重仓 + 6 组内藏卡扣</div>
 
   <div class="sec">
-    <div class="lbl">外壳版本切换（主板/定位板/键盘上盖 100% 通用）</div>
+    <div class="lbl">外壳版本切换（主板 & 6支柱定位板 100% 通用）</div>
     <div class="row2" id="edBtns">
       <button class="btn active" data-ed="palm">一体掌托 + 大配重仓</button>
       <button class="btn" data-ed="compact">紧凑无掌托版</button>
@@ -166,10 +216,14 @@ HTML = f"""<!DOCTYPE html>
       <button class="btn" id="bXray">半透天花板</button>
     </div>
   </div>
+
+  <div class="mobile-footer" id="mobileFooter">
+    <strong>3 件套掌托一体版总量：</strong>掌托底壳 91g + 6支柱定位板 14g + 一体无缝上盖 57g ≈ <strong>162g PETG（全 0 支撑 · X1C 2 盘）</strong>
+  </div>
 </div>
 
 <div class="bottom-bar" id="bottomBar">
-  <strong>4 件套掌托版总量：</strong>掌托底壳 87g + 定位板 14g + 键盘上盖 27g + 掌托盖 31g ≈ <strong>159g PETG（全 0 支撑 · X1C 2 盘）</strong> · 左键旋转 / 滚轮缩放
+  <strong>3 件套掌托一体版总量：</strong>掌托底壳 91g + 6支柱定位板 14g + 一体无缝上盖 57g ≈ <strong>162g PETG（全 0 支撑 · X1C 2 盘）</strong> · 左键旋转 / 滚轮缩放
 </div>
 
 <script>
@@ -178,14 +232,22 @@ HTML = f"""<!DOCTYPE html>
     bottomCompact: "{B64_BOTTOM_COMPACT}",
     bottomPalm:    "{B64_BOTTOM_PALM}",
     plate:         "{B64_PLATE}",
-    top:           "{B64_TOP}",
-    palmLid:       "{B64_PALM_LID}",
+    topCompact:    "{B64_TOP_COMPACT}",
+    topPalm:       "{B64_TOP_PALM}",
   }};
 
+  const stageEl  = document.getElementById("stage");
   const glCanvas = document.getElementById("gl");
   const ovCanvas = document.getElementById("ov");
   const ctx2d = ovCanvas.getContext("2d");
   const gl = glCanvas.getContext("webgl", {{ antialias: true, alpha: true, preserveDrawingBuffer: true }});
+  const isMobile = () => window.innerWidth <= 820;
+  function camScale() {{
+    const r = stageEl.getBoundingClientRect();
+    const asp = Math.max(0.55, (r.width || window.innerWidth) / Math.max(1, r.height || window.innerHeight));
+    return asp < 1.35 ? Math.min(1.48, 1.35 / asp) : 1.0;
+  }}
+  function defPanX(desktopX = -26) {{ return isMobile() ? 0 : desktopX; }}
 
   const U = 19.05;
   const CX = 66.75, CY = -36.0;
@@ -252,12 +314,6 @@ HTML = f"""<!DOCTYPE html>
   }}
 
   // ===================== STL PARSER =====================
-  const PALM_RAD = 6.0 * Math.PI / 180.0;
-  const PALM_CA = Math.cos(PALM_RAD), PALM_SA = Math.sin(PALM_RAD);
-  const PALM_U_MIN = -(115.0 - 57.5) / PALM_CA;
-  const PALM_U_MID = 0.5 * (PALM_U_MIN + (-0.35));
-  const PALM_W_TOP = 2.80;
-
   function parseSTL(b64, zShift = 0, mode = "raw") {{
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -268,32 +324,24 @@ HTML = f"""<!DOCTYPE html>
     const norm = new Float32Array(n * 9);
     const col = new Float32Array(n * 12);
     let po = 0, co = 0;
-    const yMid = -18.75;
     for (let i = 0; i < n; i++) {{
       const b = 84 + i * 50;
       let nx = dv.getFloat32(b, true), ny = dv.getFloat32(b+4, true), nz = dv.getFloat32(b+8, true);
-      if (mode === "top" || mode === "plate") {{ ny = -ny; nz = -nz; }}
-      else if (mode === "palm") {{
-        const nyL = -ny, nzL = -nz;
-        ny = nyL * PALM_CA - nzL * PALM_SA;
-        nz = nyL * PALM_SA + nzL * PALM_CA;
-      }}
+      if (mode === "top" || mode === "topPalm" || mode === "plate") {{ ny = -ny; nz = -nz; }}
       const gnx = nx, gny = nz, gnz = -ny;
       for (let k = 0; k < 3; k++) {{
         let vx = dv.getFloat32(b+12+k*12, true);
         let vy = dv.getFloat32(b+16+k*12, true);
         let vz = dv.getFloat32(b+20+k*12, true);
         if (mode === "top") {{
-          vy = 2 * yMid - vy;
+          vy = -37.50 - vy;
+          vz = 17.50 - vz;
+        }} else if (mode === "topPalm") {{
+          vy = -95.00 - vy;
           vz = 17.50 - vz;
         }} else if (mode === "plate") {{
           vy = -36.00 - vy;
           vz = 14.10 - vz;
-        }} else if (mode === "palm") {{
-          const uL = 2 * PALM_U_MID - vy;
-          const wL = PALM_W_TOP - vz;
-          vy = -57.50 + uL * PALM_CA - wL * PALM_SA;
-          vz = 11.50  + uL * PALM_SA + wL * PALM_CA;
         }}
         vz += zShift;
         const g = cadToGL(vx, vy, vz);
@@ -394,12 +442,12 @@ HTML = f"""<!DOCTYPE html>
   ];
   const MOUNTS = [[4.5,-5.0],[4.5,-45.5],[68.0,-47.0],[130.0,-19.05],[130.0,8.0]];
 
-  // Real STL meshes (both Palm-Rest 4-part & Compact 3-part editions!)
+  // Real STL meshes (both Monolithic Palm-Rest 3-part & Compact 3-part editions!)
   const stlBottomCompact = parseSTL(STL_B64.bottomCompact, 0.0, "raw");
   const stlBottomPalm    = parseSTL(STL_B64.bottomPalm,    0.0, "raw");
   const stlPlate         = parseSTL(STL_B64.plate,         0.0, "plate");
-  const stlTop           = parseSTL(STL_B64.top,           0.0, "top");
-  const stlPalmLid       = parseSTL(STL_B64.palmLid,       0.0, "palm");
+  const stlTopCompact    = parseSTL(STL_B64.topCompact,    0.0, "top");
+  const stlTopPalm       = parseSTL(STL_B64.topPalm,       0.0, "topPalm");
 
   // Part A: 1.5mm Grid Silicone Pads (compact vs full palm-rest bottom)
   const padCM = new MB();
@@ -412,15 +460,14 @@ HTML = f"""<!DOCTYPE html>
   for (let x = 4; x < 132; x += 10) padPM.box(x, x+3.5, -107, 12.5, -1.56, -1.5, [0.18, 0.23, 0.30, 1]);
   const meshPadPalm = padPM.build();
 
-  // Part W: Giant Front Counterweight Vault Demo Pack (2 rows x 6x 10g wheel weights = ~240g silver blocks, fits inside 138x48mm vault!)
+  // Part W: Giant Open Counterweight Vault Demo Pack (2 rows x 6 stacks x 7x 1-jiao stainless steel coins = 84 coins ≈ 269g!)
   const wtM = new MB();
   for (let row = 0; row < 2; row++) {{
-    const y0 = row === 0 ? -82.0 : -101.0;
-    const h  = row === 0 ? 5.2 : 3.6; // deeper in rear, slimmer near front!
+    const cy = row === 0 ? -74.5 : -96.5;
     for (let i = 0; i < 6; i++) {{
-      const x0 = 4.0 + i * 21.5;
-      wtM.box(x0, x0 + 19.0, y0, y0 + 16.0, 2.2, 2.2 + h, [0.74, 0.78, 0.84, 1]);
-      wtM.box(x0 + 1.5, x0 + 17.5, y0 + 1.5, y0 + 14.5, 2.2 + h, 2.2 + h + 0.35, [0.86, 0.90, 0.94, 1]);
+      const cx = 12.0 + i * 22.0;
+      wtM.cylZ(cx, cy, 2.2, 2.2 + 11.7, 9.5, [0.78, 0.81, 0.86, 1], 24);
+      wtM.cylZ(cx, cy, 2.2 + 11.7, 2.2 + 11.95, 8.6, [0.88, 0.90, 0.94, 1], 24);
     }}
   }}
   const meshWeights = wtM.build();
@@ -433,8 +480,8 @@ HTML = f"""<!DOCTYPE html>
   pcbM.box(19.0, 26.0, -2.5, 4.5, 10.7, 11.4, [0.12, 0.13, 0.16, 1]);
   // USB-C port metal shell
   pcbM.box(18.0, 27.0, 9.0, 16.2, 9.4, 12.6, [0.80, 0.84, 0.88, 1]);
-  // BOOT button tiny silver dot
-  pcbM.box(17.5, 19.5, 4.0, 6.0, 10.7, 11.5, [0.92, 0.86, 0.72, 1]);
+  // BOOT button tiny silver dot (v2: shifted -0.80mm to Y=4.2)
+  pcbM.box(17.5, 19.5, 3.2, 5.2, 10.7, 11.5, [0.92, 0.86, 0.72, 1]);
   // 12x12x6mm Esc switch at (4.5, +6.0)
   pcbM.box(-1.5, 10.5, 0.0, 12.0, 9.1, 13.3, [0.18, 0.20, 0.24, 1]);
   pcbM.cylZ(4.5, 6.0, 13.3, 15.1, 3.4, [0.96, 0.40, 0.28, 1]);
@@ -489,14 +536,14 @@ HTML = f"""<!DOCTYPE html>
   // vis/lift indices: 0=pad, 1=bottom, 2=weights, 3=pcb, 4=screws, 5=plate, 6=switches, 7=top+palmLid, 8=caps
   const STEPS = [
     {{
-      title: "底壳贴硅胶垫 + 前仓塞入超大配重",
-      desc: "<strong>第 1 步（底壳 + 配重）</strong>：0 支撑打出 <code>case_bottom_palmrest.stl</code>，底面贴 1.5mm 网格硅胶垫；前方 <strong>138×48mm 独立配重仓</strong>（带实心隔墙完全防短路）可随手塞入 <strong>200g~400g</strong> 汽车配重块、钢条或硬币！",
+      title: "底壳贴硅胶垫 + 前仓塞入硬币/配重",
+      desc: "<strong>第 1 步（底壳 + 大平仓配重）</strong>：0 支撑打出 <code>case_bottom_palmrest.stl</code>，底面贴 1.5mm 网格硅胶垫；前方 <strong>140×50×12.9mm 均匀大平仓</strong>（带实心隔墙防短路）可整齐码放 <strong>12 摞×7 枚一角不锈钢硬币（≈269g）</strong> 或任意配重块！",
       vis:  [1, 1, 1, 0, 0, 0, 0, 0, 0],
       lift: [0, 0, 14, 0, 0, 0, 0, 0, 0],
     }},
     {{
-      title: "焊好 PCB + 拧上 2 组 Owlab V3 卫星轴",
-      desc: "<strong>第 2 步（主板入壳）</strong>：在 PCB 上焊好 RP2040-Zero、6 个凯华 1511 轴座和 12×12×6mm Esc，拧上 2 组 2u 卫星轴后，顺着顶边 14mm USB-C 槽口垂直放进后方主板仓。",
+      title: "焊好 PCB + 装上 2 组 2u PCB 卫星轴",
+      desc: "<strong>第 2 步（主板入壳）</strong>：在 v2 PCB 上平贴拖焊 RP2040-Zero（背面开窗 0 垫高）、6 个加宽焊盘凯华 1511 轴座和 12×12×6mm Esc，装上 2 组 1.6mm PCB 卫星轴（卡扣/螺丝通用），顺着 14mm USB-C 槽口放进主板仓。",
       vis:  [1, 1, 1, 1, 0, 0, 0, 0, 0],
       lift: [0, 0, 0, 14, 0, 0, 0, 0, 0],
     }},
@@ -507,8 +554,8 @@ HTML = f"""<!DOCTYPE html>
       lift: [0, 0, 0, 0, 16, 0, 0, 0, 0],
     }},
     {{
-      title: "盖上 1.6mm 圆角实心定位板",
-      desc: "<strong>第 4 步（放定位板）</strong>：把 0 支撑打好的 <code>plate_1.6mm_pla.stl</code>（100% 实心 8 层）轻放在 PCB 上方，卫星轴、RP2040、圆形 Esc 和 5 个 Ø6.2mm 螺丝过孔都已自动避让。",
+      title: "盖上 6 支柱防翘 1.6mm 定位板",
+      desc: "<strong>第 4 步（放定位板）</strong>：把 0 支撑倒打的 <code>plate_1.6mm_pla.stl</code>（带 6 根 3.35mm 调平防翘支柱）轻放于 PCB 上方，6 颗轴全在支撑凸包内、零跷跷板，且自动避让 Esc 套筒、RP2040、卫星轴与 5 个 M2 孔。",
       vis:  [1, 1, 1, 1, 1, 1, 0, 0, 0],
       lift: [0, 0, 0, 0, 0, 16, 0, 0, 0],
     }},
@@ -519,14 +566,14 @@ HTML = f"""<!DOCTYPE html>
       lift: [0, 0, 0, 0, 0, 0, 18, 0, 0],
     }},
     {{
-      title: "咔嗒合上 CNC 齐平上盖 & 独立掌托盖",
-      desc: "<strong>第 6 步（双盖卡扣合体）</strong>：分别把倒扣平打 0 支撑的 <code>top_cover_pla.stl</code> 与 <code>palm_lid_pla.stl</code> 垂直按下！上下盖 100% 齐平只留连续 CNC 腰线；以后想调配重只需从前端撬槽单独掀开掌托盖，不用动主板！",
+      title: "咔嗒合上一体无缝 CNC 齐平上盖",
+      desc: "<strong>第 6 步（一体无缝卡扣合体）</strong>：把倒扣平打 0 支撑的 <code>top_cover_palmrest.stl</code> 垂直按下！键盘区到 0° 掌托完全无缝一体，6 组四周隐藏卡扣「咔嗒」锁入底壳，中段隔筋严密封闭硬币仓；日后从前/侧撬槽即可免拔键帽整盖掀开！",
       vis:  [1, 1, 1, 1, 1, 1, 1, 1, 0],
       lift: [0, 0, 0, 0, 0, 0, 0, 22, 0],
     }},
     {{
       title: "装上 6 颗键帽 → 成品完工！",
-      desc: "<strong>第 7 步（完工开打）</strong>：扣上 <code>2.25u LShift</code>、<code>A S D F</code>、<code>2.75u 凸面短空格</code>，左手掌根自然搭在 6° 磨砂掌托上，插线拖入 Vial 1000Hz 固件即可稳如泰山开打《In Falsus》！",
+      desc: "<strong>第 7 步（完工开打）</strong>：扣上 <code>2.25u LShift</code>、<code>A S D F</code>、<code>2.75u 凸面短空格</code>，左手掌根自然搭在 0° 齐平磨砂掌托上，插线拖入 Vial 1000Hz 固件即可稳如泰山开打《In Falsus》！",
       vis:  [1, 1, 1, 1, 1, 1, 1, 1, 1],
       lift: [0, 0, 0, 0, 0, 0, 0, 0, 0],
     }},
@@ -539,16 +586,18 @@ HTML = f"""<!DOCTYPE html>
     {{ bot: [0.15,0.28,0.48], plate: [0.22,0.28,0.38], top: [0.82,0.86,0.90] }}, // 深蓝底+灰白顶
   ];
 
+  const initDist = Math.round(282 * camScale());
+  const initPanX = defPanX(-26);
   const st = {{
     edition: "palm", // "palm" or "compact"
     step: 6,
     explode: 0,
     theme: 0,
-    labels: true,
+    labels: !isMobile(),
     xrayTop: false,
     playing: false,
-    yaw: -0.48, pitch: 0.62, dist: 282, panX: -26, panY: 8,
-    tyaw: -0.48, tpitch: 0.62, tdist: 282, tpanX: -26, tpanY: 8,
+    yaw: -0.48, pitch: 0.62, dist: initDist, panX: initPanX, panY: 8,
+    tyaw: -0.48, tpitch: 0.62, tdist: initDist, tpanX: initPanX, tpanY: 8,
     curLift: [0,0,0,0,0,0,0,0,0],
   }};
 
@@ -604,7 +653,8 @@ HTML = f"""<!DOCTYPE html>
     st.explode = target;
     exRange.value = Math.round(target * 100);
     exVal.textContent = exRange.value + "%";
-    st.tdist = target > 0 ? (st.edition === "palm" ? 395 : 355) : (st.edition === "palm" ? 282 : 248);
+    st.tdist = Math.round((target > 0 ? (st.edition === "palm" ? 395 : 355) : (st.edition === "palm" ? 282 : 248)) * camScale());
+    st.tpanX = defPanX(-26);
     st.tpanY = target > 0 ? 50 : 8;
   }};
   exRange.oninput = () => {{
@@ -616,20 +666,26 @@ HTML = f"""<!DOCTYPE html>
   const edBadge = document.getElementById("edBadge");
   const edSub = document.getElementById("edSub");
   const bottomBar = document.getElementById("bottomBar");
+  const mobileFooter = document.getElementById("mobileFooter");
   function setEdition(ed) {{
     st.edition = ed;
     document.querySelectorAll("#edBtns .btn").forEach(x => x.classList.toggle("active", x.dataset.ed === ed));
     if (ed === "palm") {{
-      edBadge.textContent = "4件套0支撑";
-      edSub.textContent = "外寸 148.5 × 135.0 × 17.5 mm · 一体 6° 磨砂掌托 + 400g 级独立配重仓 + 内藏纯卡扣";
-      bottomBar.innerHTML = "<strong>4 件套掌托版总量：</strong>掌托底壳 87g + 定位板 14g + 键盘上盖 27g + 掌托盖 31g ≈ <strong>159g PETG（全 0 支撑 · X1C 2 盘）</strong> · 左键旋转 / 滚轮缩放";
-      st.tdist = st.explode > 0.2 ? 395 : 282;
+      edBadge.textContent = "3件套0支撑";
+      edSub.textContent = "外寸 148.5 × 135.0 × 17.5 mm · 0° 一体无缝磨砂上盖 + 12.9mm 均匀大平配重仓 + 6 组内藏卡扣";
+      const sum = "<strong>3 件套掌托一体版总量：</strong>掌托底壳 91g + 6支柱定位板 14g + 一体无缝上盖 57g ≈ <strong>162g PETG（全 0 支撑 · X1C 2 盘）</strong>";
+      bottomBar.innerHTML = sum + " · 左键旋转 / 滚轮缩放";
+      mobileFooter.innerHTML = sum;
+      st.tdist = Math.round((st.explode > 0.2 ? 395 : 282) * camScale());
     }} else {{
       edBadge.textContent = "3件套0支撑";
       edSub.textContent = "外寸 148.5 × 77.5 × 17.5 mm（含键帽 ~26.2mm）· CNC 齐平腰线 + 圆润前缘大倒角 + 内藏纯卡扣";
-      bottomBar.innerHTML = "<strong>3 件套紧凑版总量：</strong>底壳 59g + 定位板 14g + 齐平卡扣上盖 27g ≈ <strong>100g PETG（全 0 支撑 · X1C 1 盘）</strong> · 左键旋转 / 滚轮缩放";
-      st.tdist = st.explode > 0.2 ? 355 : 248;
+      const sum = "<strong>3 件套紧凑版总量：</strong>底壳 59g + 6支柱定位板 14g + 齐平卡扣上盖 28g ≈ <strong>101g PETG（全 0 支撑 · X1C 1 盘）</strong>";
+      bottomBar.innerHTML = sum + " · 左键旋转 / 滚轮缩放";
+      mobileFooter.innerHTML = sum;
+      st.tdist = Math.round((st.explode > 0.2 ? 355 : 248) * camScale());
     }}
+    st.tpanX = defPanX(-26);
   }}
   document.querySelectorAll("#edBtns .btn").forEach(b => {{
     b.onclick = () => setEdition(b.dataset.ed);
@@ -645,15 +701,26 @@ HTML = f"""<!DOCTYPE html>
   const vBtns = ["vIso","vTop","vUsb"].map(id => document.getElementById(id));
   function setV(id, yaw, pitch, dist, px=-26, py=8) {{
     vBtns.forEach(b => b.classList.toggle("active", b.id === id));
-    st.tyaw=yaw; st.tpitch=pitch; st.tdist=dist; st.tpanX=px; st.tpanY=py;
+    st.tyaw=yaw; st.tpitch=pitch; st.tdist=Math.round(dist * camScale()); st.tpanX=defPanX(px); st.tpanY=py;
   }}
   document.getElementById("vIso").onclick = () => setV("vIso", -0.48, 0.62, st.edition==="palm"?282:248, -26, 8);
   document.getElementById("vTop").onclick = () => setV("vTop", 0.0, 1.52, st.edition==="palm"?290:232, -22, 10);
   document.getElementById("vUsb").onclick = () => setV("vUsb", Math.PI - 0.36, 0.36, 225, 16, 10);
 
   const bLabels = document.getElementById("bLabels"), bXray = document.getElementById("bXray");
+  bLabels.classList.toggle("active", st.labels);
   bLabels.onclick = () => {{ st.labels = !st.labels; bLabels.classList.toggle("active", st.labels); }};
   bXray.onclick   = () => {{ st.xrayTop = !st.xrayTop; bXray.classList.toggle("active", st.xrayTop); }};
+
+  let lastMob = isMobile();
+  window.addEventListener("resize", () => {{
+    const nowMob = isMobile();
+    if (nowMob !== lastMob) {{
+      lastMob = nowMob;
+      st.tpanX = defPanX(-26);
+      st.tdist = Math.round((st.edition === "palm" ? 282 : 248) * camScale());
+    }}
+  }});
 
   window.setAssemblyState = (o) => {{
     stopPlay();
@@ -683,7 +750,47 @@ HTML = f"""<!DOCTYPE html>
     if (drag===1) {{ st.tyaw -= dx*0.008; st.tpitch = Math.max(-1.2, Math.min(1.54, st.tpitch + dy*0.008)); }}
     else {{ st.tpanX -= dx*0.2; st.tpanY += dy*0.2; }}
   }});
-  glCanvas.addEventListener("wheel", e => {{ e.preventDefault(); st.tdist = Math.max(95, Math.min(440, st.tdist + e.deltaY*0.18)); }}, {{ passive: false }});
+  glCanvas.addEventListener("wheel", e => {{ e.preventDefault(); st.tdist = Math.max(95, Math.min(520, st.tdist + e.deltaY*0.18)); }}, {{ passive: false }});
+
+  // Mobile Touch Controls: 1-finger orbit, 2-finger pinch zoom & pan
+  let tMode = 0, tLx = 0, tLy = 0, tPinchD = 0;
+  function touchDist(t0, t1) {{ return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY); }}
+  glCanvas.addEventListener("touchstart", e => {{
+    if (e.touches.length === 1) {{
+      tMode = 1; tLx = e.touches[0].clientX; tLy = e.touches[0].clientY;
+    }} else if (e.touches.length >= 2) {{
+      tMode = 2;
+      tPinchD = touchDist(e.touches[0], e.touches[1]);
+      tLx = 0.5 * (e.touches[0].clientX + e.touches[1].clientX);
+      tLy = 0.5 * (e.touches[0].clientY + e.touches[1].clientY);
+    }}
+  }}, {{ passive: true }});
+  glCanvas.addEventListener("touchmove", e => {{
+    if (!tMode) return;
+    e.preventDefault();
+    if (tMode === 1 && e.touches.length === 1) {{
+      const dx = e.touches[0].clientX - tLx, dy = e.touches[0].clientY - tLy;
+      tLx = e.touches[0].clientX; tLy = e.touches[0].clientY;
+      st.tyaw -= dx * 0.010;
+      st.tpitch = Math.max(-1.2, Math.min(1.54, st.tpitch + dy * 0.010));
+    }} else if (e.touches.length >= 2) {{
+      const d = touchDist(e.touches[0], e.touches[1]);
+      const mx = 0.5 * (e.touches[0].clientX + e.touches[1].clientX);
+      const my = 0.5 * (e.touches[0].clientY + e.touches[1].clientY);
+      if (tMode === 2 && tPinchD > 10) {{
+        st.tdist = Math.max(95, Math.min(520, st.tdist * (tPinchD / Math.max(10, d))));
+        st.tpanX -= (mx - tLx) * 0.25;
+        st.tpanY += (my - tLy) * 0.25;
+      }}
+      tMode = 2; tPinchD = d; tLx = mx; tLy = my;
+    }}
+  }}, {{ passive: false }});
+  glCanvas.addEventListener("touchend", e => {{
+    if (e.touches.length === 0) tMode = 0;
+    else if (e.touches.length === 1) {{
+      tMode = 1; tLx = e.touches[0].clientX; tLy = e.touches[0].clientY;
+    }}
+  }}, {{ passive: true }});
 
   function drawMesh(m, vp, eye, offY, tint, alpha=1.0) {{
     gl.useProgram(prog);
@@ -712,7 +819,8 @@ HTML = f"""<!DOCTYPE html>
 
   function render() {{
     const dpr = Math.min(window.devicePixelRatio||1, 2);
-    const w = window.innerWidth, h = window.innerHeight;
+    const rect = stageEl.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width)), h = Math.max(1, Math.round(rect.height));
     if (glCanvas.width !== Math.round(w*dpr) || glCanvas.height !== Math.round(h*dpr)) {{
       glCanvas.width = Math.round(w*dpr); glCanvas.height = Math.round(h*dpr);
       ovCanvas.width = Math.round(w*dpr); ovCanvas.height = Math.round(h*dpr);
@@ -765,14 +873,13 @@ HTML = f"""<!DOCTYPE html>
     if (vis[6]) drawMesh(meshSwitches, vp, eye, st.curLift[6], null, 1.0);
     if (vis[8]) drawMesh(meshCaps,     vp, eye, st.curLift[8], null, 1.0);
     if (vis[7]) {{
+      const topMesh = isPalm ? stlTopPalm : stlTopCompact;
       if (st.xrayTop) {{
         gl.depthMask(false);
-        drawMesh(stlTop, vp, eye, st.curLift[7], th.top, 0.34);
-        if (isPalm) drawMesh(stlPalmLid, vp, eye, st.curLift[7] * 0.72, th.top, 0.34);
+        drawMesh(topMesh, vp, eye, st.curLift[7], th.top, 0.34);
         gl.depthMask(true);
       }} else {{
-        drawMesh(stlTop, vp, eye, st.curLift[7], th.top, 1.0);
-        if (isPalm) drawMesh(stlPalmLid, vp, eye, st.curLift[7] * 0.72, th.top, 1.0);
+        drawMesh(topMesh, vp, eye, st.curLift[7], th.top, 1.0);
       }}
     }}
 
@@ -782,39 +889,43 @@ HTML = f"""<!DOCTYPE html>
     const annos = [];
     if (ex > 0.25) {{
       annos.push({{ t: "⑦ 6 颗键帽 (LShift 2.25u / ASDF / Space 2.75u)", a: cadToGL(107, -38, 25 + st.curLift[8]), p: cadToGL(148, -26, 36 + st.curLift[8]), col: "#60a5fa" }});
-      annos.push({{ t: "⑥ CNC 齐平键盘上盖 (top_cover_pla.stl · 0支撑)", a: cadToGL(16, 4, 17 + st.curLift[7]), p: cadToGL(-10, 24, 28 + st.curLift[7]), col: "#e2e8f0" }});
+      annos.push({{ t: isPalm ? "⑥ 一体无缝掌托上盖 (top_cover_palmrest.stl · 0支撑)" : "⑥ CNC 齐平键盘上盖 (top_cover_pla.stl · 0支撑)", a: cadToGL(16, 4, 17 + st.curLift[7]), p: cadToGL(-10, 24, 28 + st.curLift[7]), col: "#e2e8f0" }});
       if (isPalm) {{
-        annos.push({{ t: "⑥b 独立卡扣掌托盖 (palm_lid_pla.stl · 倒扣磨砂 0支撑)", a: cadToGL(68, -88, 12 + st.curLift[7]*0.72), p: cadToGL(146, -98, 22 + st.curLift[7]*0.72), col: "#f472b6" }});
-        annos.push({{ t: "★ 138×48mm 独立超大配重仓 (可塞 200~400g 稳如砖头)", a: cadToGL(68, -86, 5 + st.curLift[2]), p: cadToGL(-8, -96, 14 + st.curLift[2]), col: "#fbbf24" }});
+        annos.push({{ t: "★ 140×53×12.9mm 均匀大平配重仓 (可码 84~98 枚一角硬币)", a: cadToGL(68, -86, 5 + st.curLift[2]), p: cadToGL(-8, -96, 14 + st.curLift[2]), col: "#fbbf24" }});
       }}
-      annos.push({{ t: "⑤ 6 颗 MX 机械轴 + ④ 圆角 1.6mm 定位板", a: cadToGL(100, 0, 16 + st.curLift[5]), p: cadToGL(154, 10, 18 + st.curLift[5]), col: "#38bdf8" }});
+      annos.push({{ t: "⑤ 6 颗 MX 机械轴 + ④ 6支柱 1.6mm 定位板", a: cadToGL(100, 0, 16 + st.curLift[5]), p: cadToGL(154, 10, 18 + st.curLift[5]), col: "#38bdf8" }});
       annos.push({{ t: "③ 5× M2×6 螺丝 + 焊好卫星轴的 PCB", a: cadToGL(130, -19, 9 + st.curLift[3]), p: cadToGL(156, -18, 10 + st.curLift[3]), col: "#34d399" }});
       annos.push({{ t: isPalm ? "② 一体掌托底壳 (case_bottom_palmrest.stl)" : "② 紧凑底壳 (case_bottom_0deg_fdm_flat.stl)", a: cadToGL(68, isPalm?-114:-56, 6), p: cadToGL(140, isPalm?-122:-66, 2), col: "#fbbf24" }});
     }} else if (st.step === 6) {{
-      annos.push({{ t: "圆形倒角 Esc 指窝 (下凹 2.4mm 零误触)", a: cadToGL(4.5, 6.0, 15.1), p: cadToGL(10, 22, 26), col: "#ff7b54" }});
-      annos.push({{ t: "圆形 BOOT 针孔 (RP2040 全隐藏)", a: cadToGL(18.5, 5.0, 17.5), p: cadToGL(52, 26, 36), col: "#58a6ff" }});
+      annos.push({{ t: "圆形倒角 Esc 指窝 + 内套筒遮绿板", a: cadToGL(4.5, 6.0, 15.1), p: cadToGL(10, 22, 26), col: "#ff7b54" }});
+      annos.push({{ t: "圆形 BOOT 针孔 (RP2040 全隐藏)", a: cadToGL(18.5, 4.2, 17.5), p: cadToGL(52, 26, 36), col: "#58a6ff" }});
       annos.push({{ t: "连续 CNC 齐平腰线 + 隐藏内卡扣", a: cadToGL(141, -18, 11.5), p: cadToGL(124, 24, 28), col: "#7ee787" }});
       if (isPalm) {{
-        annos.push({{ t: "6° 一体磨砂掌托 (掀盖即达 400g 独立配重仓)", a: cadToGL(68, -88, 11.2), p: cadToGL(68, -124, 18), col: "#fbbf24" }});
+        annos.push({{ t: "0° 一体无缝磨砂掌托 (12.9mm 均匀大平仓)", a: cadToGL(68, -88, 17.5), p: cadToGL(68, -124, 24), col: "#fbbf24" }});
       }} else {{
         annos.push({{ t: "前缘圆润防硌手大倒角 (R4.5 外圆角)", a: cadToGL(68, -56.5, 14.8), p: cadToGL(66, -68, 22), col: "#fbbf24" }});
       }}
     }}
-    ctx2d.font = "600 11.5px -apple-system, BlinkMacSystemFont, PingFang SC, sans-serif";
+    const mob = isMobile();
+    ctx2d.font = (mob ? "600 10px " : "600 11.5px ") + "-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif";
     ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
-    const safeLeft = Math.min(368, w * 0.34);
+    const safeLeft = mob ? 8 : Math.min(368, w * 0.34);
+    const padX = mob ? 10 : 16;
+    const minY = mob ? 16 : 22;
+    const maxY = mob ? h - 16 : h - 56;
     for (const an of annos) {{
       const pa = projPt(an.a, vp, w, h), pp = projPt(an.p, vp, w, h);
       if (!pa || !pp) continue;
       const tw = ctx2d.measureText(an.t).width;
-      const lx = Math.max(safeLeft + tw/2 + 10, Math.min(w - tw/2 - 16, pp[0]));
-      const ly = Math.max(22, Math.min(h - 56, pp[1]));
+      const lx = Math.max(safeLeft + tw/2 + 8, Math.min(w - tw/2 - padX, pp[0]));
+      const ly = Math.max(minY, Math.min(maxY, pp[1]));
       ctx2d.strokeStyle = an.col; ctx2d.lineWidth = 1.5;
       ctx2d.beginPath(); ctx2d.moveTo(pa[0], pa[1]); ctx2d.lineTo(lx, ly); ctx2d.stroke();
-      ctx2d.fillStyle = an.col; ctx2d.beginPath(); ctx2d.arc(pa[0], pa[1], 3.2, 0, Math.PI*2); ctx2d.fill();
+      ctx2d.fillStyle = an.col; ctx2d.beginPath(); ctx2d.arc(pa[0], pa[1], mob ? 2.6 : 3.2, 0, Math.PI*2); ctx2d.fill();
       ctx2d.fillStyle = "rgba(12, 16, 24, 0.92)";
       ctx2d.strokeStyle = an.col; ctx2d.lineWidth = 1;
-      rrect(ctx2d, lx-tw/2-7, ly-10, tw+14, 20, 6); ctx2d.fill(); ctx2d.stroke();
+      const rh = mob ? 18 : 20;
+      rrect(ctx2d, lx-tw/2-6, ly-rh/2, tw+12, rh, 6); ctx2d.fill(); ctx2d.stroke();
       ctx2d.fillStyle = "#eef2f7"; ctx2d.fillText(an.t, lx, ly);
     }}
   }}

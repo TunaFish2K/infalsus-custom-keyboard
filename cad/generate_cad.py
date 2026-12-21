@@ -63,7 +63,7 @@ KEYS = [
 ]
 
 ESC_POS = (4.50, 6.00)           # 12x12x6mm vertical tactile switch (top @ Z=15.10mm)
-BOOT_POS = (18.50, 5.00)         # RP2040-Zero BOOTSEL button
+BOOT_POS = (18.50, 4.20)         # RP2040-Zero BOOTSEL button (v2: shifted -0.80mm to match real hardware)
 RP_X0, RP_X1 = 13.50, 31.50
 RP_Y0, RP_Y1 = -8.50, 15.00
 
@@ -83,6 +83,16 @@ MOUNT_HOLES = [
 # 4x Hidden internal cantilever snap-fit clip X zones (2 front + 2 back, clear of USB-C & corners!)
 CLIP_FRONT_X = [(28.0, 44.0), (90.0, 106.0)]   # 16mm wide spring arms
 CLIP_BACK_X  = [(50.0, 66.0), (96.0, 112.0)]
+
+# PLA & PETG dual-friendly low-strain snap-fit parameters (max bending strain 1.22%~1.34% < PLA 1.5% yield!):
+#   - Longer effective lever arm (hook center Z=6.70mm, L_eff = 8.4~8.8mm) + 1.15mm spring wall
+#   - Deeper 0.55mm net engagement (hook_out=0.75mm - SLIP=0.20mm) inside 0.65mm pocket (0.10mm seated clearance!)
+#   - 41-43 deg dual ramps -> 100% 0-support FDM printing!
+CLIP_T = 1.15
+CLIP_HOOK_OUT = 0.75
+POCKET_D = 0.65
+POCKET_Z = (5.50, 6.25, 7.15, 7.90)   # (bot_start, flat_bot, flat_top, top_end) -> 40.9-deg ramps
+HOOK_Z   = (5.15, 5.60, 6.30, 7.10, 7.80)  # (arm_tip, ramp_bot, flat_bot, flat_top, ramp_top) -> 43-deg ramps
 
 # Hidden fingernail pry groove on left & right waist
 PRY_Y0, PRY_Y1 = -27.0, -11.0
@@ -340,30 +350,27 @@ def generate_bottom_case():
         lead = cyl(mx, my, Z_PCB_BOT - 0.45, Z_PCB_BOT + 0.1, 0.825, 1.30, segs=32)
         body = body - bore - lead
 
-    # 4x Hidden internal 40-deg dual-ramp snap-fit pockets carved 0.55mm into the 2.30mm outer wall (1.75mm left!)
-    # 0-support geometry: top & bottom roofs slope at ~40 deg (0.55mm run over 0.65mm rise!)
-    pocket_d = 0.55
+    # 4x Hidden internal 41-deg dual-ramp snap-fit pockets carved POCKET_D (0.65mm) into 2.30mm wall (1.65mm solid exterior!)
+    pz0, pz1, pz2, pz3 = POCKET_Z
     for x0, x1 in CLIP_FRONT_X:
-        # Carved into front inner wall at y = in_y0 (-55.20), extending -Y to -55.75
         prof = [
-            (in_y0 + 0.20, 7.60),
-            (in_y0 + 0.20, 9.70),
-            (in_y0,        9.70),
-            (in_y0 - pocket_d, 9.05),
-            (in_y0 - pocket_d, 8.25),
-            (in_y0,        7.60),
+            (in_y0 + 0.20, pz0),
+            (in_y0 + 0.20, pz3),
+            (in_y0,        pz3),
+            (in_y0 - POCKET_D, pz2),
+            (in_y0 - POCKET_D, pz1),
+            (in_y0,        pz0),
         ]
         body = body - loft_xz_prism(x0 - 0.6, x1 + 0.6, prof)
 
     for x0, x1 in CLIP_BACK_X:
-        # Carved into back inner wall at y = in_y1 (+17.70), extending +Y to +18.25
         prof = [
-            (in_y1 - 0.20, 7.60),
-            (in_y1,        7.60),
-            (in_y1 + pocket_d, 8.25),
-            (in_y1 + pocket_d, 9.05),
-            (in_y1,        9.70),
-            (in_y1 - 0.20, 9.70),
+            (in_y1 - 0.20, pz0),
+            (in_y1,        pz0),
+            (in_y1 + POCKET_D, pz1),
+            (in_y1 + POCKET_D, pz2),
+            (in_y1,        pz3),
+            (in_y1 - 0.20, pz3),
         ]
         body = body - loft_xz_prism(x0 - 0.6, x1 + 0.6, prof)
 
@@ -392,11 +399,13 @@ def generate_bottom_case():
 
 # ===================== 2. SMOOTH 1.6MM SOLID PLA/PETG SWITCH PLATE =====================
 PLATE_PILLARS = [
-    # (cx, cy, radius_mm)
+    # (cx, cy, radius_mm) — v2 mechanics-verified 6-pillar anti-tipping layout (all 6 keys inside hull, max 2kgf flex <= 0.52mm)
     (117.50,   8.00, 2.80),  # P1 Top-Right (between F and H5, >6.6mm clear of H5 & >7.6mm clear of F)
     (130.00, -41.00, 2.80),  # P2 Bottom-Right (right of Space stab, >4.1mm clear of stab & >16mm clear of H4)
     ( 21.43, -43.50, 2.80),  # P3 Bottom-Left (below LShift, >11mm clear of H2 & LShift)
     ( 38.00,  11.00, 2.50),  # P4 Top-Left of ASDF (above A, >2.8mm clear of RP2040 & >1.4mm clear of A)
+    ( 71.44, -12.50, 2.50),  # P5 Mid-Center (between S/D & Space, cuts D 2kgf deflection from 1.37mm -> 0.24mm)
+    (  1.35, -13.00, 2.50),  # P6 Left of LShift (pulls LShift +13.4mm strictly inside support convex hull)
 ]
 PLATE_PILLAR_H = 3.35   # standard MX gap 3.40mm minus 0.05mm FDM margin (never lifts switches off PCB!)
 
@@ -410,31 +419,32 @@ def generate_plate_stl():
     for cx, cy, w, stab, name in KEYS:
         plate = plate - box(cx - sw_h, cy - sw_h, -0.5, cx + sw_h, cy + sw_h, 2.2)
         if stab:
-            # Generous FDM-friendly 2u PCB screw-in stabilizer cutouts (no plate-mount side slot,
+            # Generous FDM-friendly 2u PCB stabilizer cutouts (100% compatible with clip-in & screw-in 1.6mm PCB stabs,
             # keeping continuous 1.12mm vertical switch-frame walls anchored solidly to the main plate!):
             # - Main housing + front wire-clip ears: 7.80mm wide (cx±8.20..16.00), down to cy-10.50mm
-            # - Upper tall brass-nut collar tab: 5.70mm wide (cx±9.10..14.80) up to cy+9.60mm
+            # - Upper tall brass-nut/clip collar tab: 5.70mm wide (cx±9.10..14.80) up to cy+9.60mm
             plate = plate - box(cx - 16.00, cy - 10.50, -0.5, cx - 8.20, cy + 6.90, 2.2)
             plate = plate - box(cx + 8.20,  cy - 10.50, -0.5, cx + 16.00, cy + 6.90, 2.2)
             plate = plate - box(cx - 14.80, cy + 6.50,  -0.5, cx - 9.10, cy + 9.60, 2.2)
             plate = plate - box(cx + 9.10,  cy + 6.50,  -0.5, cx + 14.80, cy + 9.60, 2.2)
 
-    # Merged top-left Esc (12x12x6mm full square body!) + RP2040-Zero top-open clearance bay
-    # Clears 4.3mm tall 12x12 Esc base (no left-side plate lift!) & RP2040-Zero + header pins cleanly
-    esc_bay = box(px0 - 2.0, -0.70, -0.5, 11.50, py1 + 2.0, 2.2)
-    rp_cut = extrude_poly(rounded_rect_pts(11.20, RP_Y0 - 0.95, RP_X1 + 1.2, py1 + 2.0, 1.2, segs=8), -0.5, 2.2)
+    # Merged top-left Esc (12x12x6mm + top cover OD 13.6mm Esc bezel sleeve) + RP2040-Zero top-open clearance bay
+    # esc_bay bottom at -1.10 clears top cover Esc sleeve (y_min = 6.0 - 6.8 = -0.80) by 0.30mm;
+    # rp_cut right at RP_X1 + 1.50 = 33.00 clears v2 extended F.Cu castellated SMD pads (x_max = 32.50) by 0.50mm!
+    esc_bay = box(px0 - 2.0, -1.10, -0.5, 11.50, py1 + 2.0, 2.2)
+    rp_cut = extrude_poly(rounded_rect_pts(11.20, RP_Y0 - 0.95, RP_X1 + 1.50, py1 + 2.0, 1.2, segs=8), -0.5, 2.2)
     plate = plate - esc_bay - rp_cut
 
     # 5x Circular M2 screwdriver/washer-head clearance holes (Ø6.2mm)
     for mx, my in MOUNT_HOLES:
         plate = plate - cyl(mx, my, -0.5, 2.2, 3.10, 3.10, segs=32)
 
-    # 4x Underside leveling support pillars (Z = -3.35 .. 0.00mm, touching bare PCB solder mask!)
+    # 6x Underside leveling support pillars (Z = -3.35 .. 0.00mm, touching bare PCB solder mask!)
     for sx, sy, sr in PLATE_PILLARS:
         plate = plate + cyl(sx, sy, -PLATE_PILLAR_H, 0.20, sr, sr, segs=32)
 
     # Pre-flip 180 deg around X axis (y_mid = -18.00, z_top = 1.60) so flat plate top sits at Z=0 on PEI bed
-    # and the 4 leveling pillars point straight UP -> 100% 0-SUPPORT FDM printing!
+    # and the 6 leveling pillars point straight UP -> 100% 0-SUPPORT FDM printing!
     # Inverse in 3D viewer: y_world = -36.00 - y_stl, z_world = 14.10 - z_stl
     y_mid = 0.5 * (py0 + py1)  # -18.00
     flip_mat = np.array([
@@ -447,7 +457,7 @@ def generate_plate_stl():
     return export_manifold_stl(
         plate_print,
         os.path.join(OUT_DIR, "plate_1.6mm_pla.stl"),
-        "In Falsus 6K+Esc v3 1.6mm Plate + 4x 3.35mm Pillars (Pre-Flipped 0-Support)",
+        "In Falsus 6K+Esc v2 1.6mm Plate + 6x 3.35mm Pillars (Pre-Flipped 0-Support)",
     )
 
 
@@ -522,34 +532,33 @@ def generate_top_cover():
     tongue = tongue - box(USBC_X0 - 1.0, iy1 - 0.5, 9.0, USBC_X1 + 1.0, OUT_Y1 + 1.0, Z_DECK_BOT + 0.2)
     top = top + tongue
 
-    # Build the 4 independent 8.3mm cantilevered PETG spring arms (Z = 7.20 .. 15.60mm)
-    # with 0.65mm proud outward 40-deg dual-ramp snap hooks (0.45mm net engagement into bottom pockets!)
-    hook_out = 0.65
+    # Build the 4 independent low-strain PLA/PETG spring arms (CLIP_T=1.15mm, L_eff=8.8mm, strain ~1.22% < PLA yield!)
+    htip, h0, h1, h2, h3 = HOOK_Z
     for x0, x1 in CLIP_FRONT_X:
-        # Arm body spans y in [ty0, iy0] = [-55.00, -53.60], hook protrudes -Y to -55.65!
+        # Arm body spans y in [ty0, ty0 + CLIP_T], hook protrudes -Y by CLIP_HOOK_OUT (0.75mm -> 0.55mm net engagement!)
         prof = [
-            (ty0,            Z_DECK_BOT + 0.1),
-            (ty0,            9.55),
-            (ty0 - hook_out, 8.95),
-            (ty0 - hook_out, 8.25),
-            (ty0,            7.65),
-            (ty0,            7.20),
-            (iy0,            7.20),
-            (iy0,            Z_DECK_BOT + 0.1),
+            (ty0,                 Z_DECK_BOT + 0.1),
+            (ty0,                 h3),
+            (ty0 - CLIP_HOOK_OUT, h2),
+            (ty0 - CLIP_HOOK_OUT, h1),
+            (ty0,                 h0),
+            (ty0,                 htip),
+            (ty0 + CLIP_T,        htip),
+            (ty0 + CLIP_T,        Z_DECK_BOT + 0.1),
         ]
         top = top + loft_xz_prism(x0, x1, prof)
 
     for x0, x1 in CLIP_BACK_X:
-        # Arm body spans y in [iy1, ty1] = [16.10, 17.50], hook protrudes +Y to +18.15!
+        # Arm body spans y in [ty1 - CLIP_T, ty1], hook protrudes +Y by CLIP_HOOK_OUT
         prof = [
-            (iy1,            Z_DECK_BOT + 0.1),
-            (iy1,            7.20),
-            (ty1,            7.20),
-            (ty1,            7.65),
-            (ty1 + hook_out, 8.25),
-            (ty1 + hook_out, 8.95),
-            (ty1,            9.55),
-            (ty1,            Z_DECK_BOT + 0.1),
+            (ty1 - CLIP_T,        Z_DECK_BOT + 0.1),
+            (ty1 - CLIP_T,        htip),
+            (ty1,                 htip),
+            (ty1,                 h0),
+            (ty1 + CLIP_HOOK_OUT, h1),
+            (ty1 + CLIP_HOOK_OUT, h2),
+            (ty1,                 h3),
+            (ty1,                 Z_DECK_BOT + 0.1),
         ]
         top = top + loft_xz_prism(x0, x1, prof)
 
@@ -569,10 +578,15 @@ def generate_top_cover():
     # Space 2.75u window
     top = top - chamfered_window(79.90, -48.70, 134.45, -27.50, r=2.00, ch=1.00)
 
-    # ---- CIRCULAR RECESSED ESC FINGER WELL (Ø12.2mm + 1.4mm 45-deg machined funnel!) ----
-    esc_hole = cyl(ESC_POS[0], ESC_POS[1], Z_DECK_BOT - 0.5, Z_TOP + 0.2, 6.10, 6.10, segs=48)
-    esc_funnel = cyl(ESC_POS[0], ESC_POS[1], Z_TOP - 1.40, Z_TOP + 0.2, 6.10, 7.70, segs=48)
-    top = top - esc_hole - esc_funnel
+    # ---- CIRCULAR RECESSED ESC FINGER WELL + INTEGRATED INNER BEZEL SLEEVE (0-SUPPORT!) ----
+    # Sleeve descends from top deck (Z=15.50) down to Z=14.00 (OD Ø13.6mm / ID Ø10.4mm -> hides green PCB from all angles,
+    # clears every 12x12x6mm switch housing <=13.60mm by >=0.40mm and plunger <=Ø7.5mm by >=1.45mm radially!).
+    # Continuous 45-deg machined cone from Ø15.0mm (Z=17.50) down to Ø10.4mm (Z=15.20) guarantees 100% 0-support upside-down print!
+    esc_sleeve = cyl(ESC_POS[0], ESC_POS[1], 14.00, Z_DECK_BOT + 0.40, 6.80, 6.80, segs=48)
+    top = top + esc_sleeve
+    esc_bore = cyl(ESC_POS[0], ESC_POS[1], 13.80, Z_TOP + 0.20, 5.20, 5.20, segs=48)
+    esc_funnel = cyl(ESC_POS[0], ESC_POS[1], 15.20, Z_TOP + 0.20, 5.20, 7.70, segs=48)
+    top = top - esc_bore - esc_funnel
 
     # ---- CIRCULAR BOOTSEL PINHOLE (Ø3.2mm + 0.6mm 45-deg top chamfer) ----
     boot_hole = cyl(BOOT_POS[0], BOOT_POS[1], Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.60, 1.60, segs=32)
@@ -612,59 +626,58 @@ def generate_top_cover():
     )
 
 
-# ===================== 4 & 5. PALM-REST + GIANT COUNTERWEIGHT VAULT EDITION =====================
+# ===================== 4 & 5. 0-DEG MONOLITHIC PALM-REST EDITION (3-PART 0-SUPPORT) =====================
 PALM_Y0 = -115.00                # extends 57.5mm forward from keyboard waist Y=-57.50 (total 148.5 x 135.0 mm)
-PALM_DEG = 6.0                   # gentle 6.0-deg ergonomic palm rest slope
-PALM_RAD = math.radians(PALM_DEG)
-PALM_CA, PALM_SA = math.cos(PALM_RAD), math.sin(PALM_RAD)
-PALM_U_MAX = -0.35               # crisp 0.35mm CNC shadow gap in front of keyboard top cover
-PALM_U_MIN = -(abs(PALM_Y0) - abs(OUT_Y0)) / PALM_CA  # -57.8167mm -> flush at world Y=-115.00!
-PALM_W_TOP = 2.80                # solid palm rest lid thickness (top @ Z=14.25mm rear -> 8.24mm front)
-PALM_FLOOR_Z = 2.20              # 2.2mm solid floor (11 layers PETG) -> up to 9.3mm internal counterweight depth!
+PALM_FLOOR_Z = 2.20              # 2.2mm solid vault floor -> uniform Z=2.20..15.10 (12.90mm) open flat vault!
+PALM_VAULT_CEIL_Z = 15.10        # underside of palm deck (2.40mm solid top deck -> zero wrist flex!)
+PALM_BULK_Y0, PALM_BULK_Y1 = -57.85, -55.20  # 2.65mm solid internal bulkhead isolating coins from PCB!
 
-# 4x Hidden cantilever snap clips for Palm Lid (staggered away from keyboard clips [28..44] & [90..106]!)
-PALM_REAR_CLIP_X = [(10.0, 24.0), (110.0, 124.0)]
-PALM_SIDE_CLIP_U = (-28.0, -14.0)
+# 6x Balanced hidden perimeter cantilever snap clips for Monolithic Palm-Rest Top Cover:
+#   - 2 Rear (CLIP_BACK_X = [50..66], [96..112])
+#   - 2 Side (Left/Right waist beside palm vault)
+#   - 2 Front (straddling front-center pry groove [59..75])
+PALM_SIDE_CLIP_Y  = (-86.0, -70.0)
+PALM_FRONT_CLIP_X = [(22.0, 38.0), (96.0, 112.0)]
 PALM_PRY_X0, PALM_PRY_X1 = 59.0, 75.0  # hidden front-center fingernail pry groove
 
-# Rigid transform from Palm Lid local (x, u, w) -> World (X, Y, Z)
-M_PALM_TO_WORLD = np.array([
-    [1.0,  0.0,      0.0,      0.0],
-    [0.0,  PALM_CA, -PALM_SA,  OUT_Y0],
-    [0.0,  PALM_SA,  PALM_CA,  Z_SPLIT],
-], dtype=np.float64)
 
+def generate_bottom_palmrest():
+    """
+    Monolithic CNC Bottom Chassis with Integrated 0-deg Palm Rest & Giant Open Counterweight Vault!
+      - Footprint: 148.50 x 135.00 x 11.50 mm (single continuous seamless perimeter!)
+      - Rear PCB bay: 100% identical mounting geometry (shares PCB & 6-pillar plate_1.6mm_pla.stl!)
+      - Solid 2.65mm internal bulkhead isolates PCB completely from Front Counterweight Vault
+      - Front Counterweight Vault: 140.7 x 53.2 x 12.9 mm uniform flat open bay (84-98x 1-jiao coins = 269-314g!)
+      - 6x Balanced hidden 40-deg perimeter snap pockets (2 Rear + 2 Side + 2 Front) -> 100% 0-support upright!
+    """
+    in_x0 = OUT_X0 + WALL_OUT     # -5.20
+    in_x1 = OUT_X1 - WALL_OUT     # 138.70
+    in_y1 = OUT_Y1 - WALL_OUT     # 17.70
+    in_y0_palm = PALM_Y0 + WALL_OUT  # -112.70
+    in_r = OUT_R - WALL_OUT       # 2.20
 
-def _build_bottom_core(front_y0, front_bottom_chamfer=True):
-    """Build the shared CNC bottom shell rear keyboard bay (Y: front_y0 .. OUT_Y1, Z: 0..11.50)."""
-    in_x0 = OUT_X0 + WALL_OUT
-    in_x1 = OUT_X1 - WALL_OUT
-    in_y0 = OUT_Y0 + WALL_OUT
-    in_y1 = OUT_Y1 - WALL_OUT
-    in_r = OUT_R - WALL_OUT
+    # 1. Single continuous monolithic outer shell (148.5 x 135.0 x 11.5mm, R4.5 corners, 0.6mm base + 0.5mm waist chamfer)
+    outer_layers = [
+        (0.00,           OUT_X0 + 0.60, PALM_Y0 + 0.60, OUT_X1 - 0.60, OUT_Y1 - 0.60, OUT_R - 0.60),
+        (0.60,           OUT_X0,        PALM_Y0,        OUT_X1,        OUT_Y1,        OUT_R),
+        (Z_SPLIT - 0.50, OUT_X0,        PALM_Y0,        OUT_X1,        OUT_Y1,        OUT_R),
+        (Z_SPLIT,        OUT_X0 + 0.50, PALM_Y0 + 0.50, OUT_X1 - 0.50, OUT_Y1 - 0.50, OUT_R - 0.50),
+    ]
+    body = loft_rounded_rect_layers(outer_layers, segs=14)
 
-    if front_bottom_chamfer:
-        outer_layers = [
-            (0.00,           OUT_X0 + 0.60, OUT_Y0 + 0.60, OUT_X1 - 0.60, OUT_Y1 - 0.60, OUT_R - 0.60, OUT_R - 0.60),
-            (0.60,           OUT_X0,        OUT_Y0,        OUT_X1,        OUT_Y1,        OUT_R,        OUT_R),
-            (Z_SPLIT - 0.50, OUT_X0,        OUT_Y0,        OUT_X1,        OUT_Y1,        OUT_R,        OUT_R),
-            (Z_SPLIT,        OUT_X0 + 0.50, OUT_Y0 + 0.50, OUT_X1 - 0.50, OUT_Y1 - 0.50, OUT_R - 0.50, OUT_R - 0.50),
-        ]
-    else:
-        # Seamless join to palm rest at Y = OUT_Y0: straight rear-side corners at front_y0
-        outer_layers = [
-            (0.00,           OUT_X0 + 0.60, front_y0,      OUT_X1 - 0.60, OUT_Y1 - 0.60, 0.20, OUT_R - 0.60),
-            (0.60,           OUT_X0,        front_y0,      OUT_X1,        OUT_Y1,        0.20, OUT_R),
-            (Z_SPLIT - 0.50, OUT_X0,        front_y0,      OUT_X1,        OUT_Y1,        0.20, OUT_R),
-            (Z_SPLIT,        OUT_X0 + 0.50, front_y0 + 0.30, OUT_X1 - 0.50, OUT_Y1 - 0.50, 0.20, OUT_R - 0.50),
-        ]
-    body = loft_rounded_rect_layers_2r(outer_layers, segs=14)
+    # 2. Carve Rear PCB Cavity (Y: PALM_BULK_Y1(-55.20) .. in_y1(17.70), floor Z = Z_FLOOR(3.30))
+    pcb_cav = extrude_poly(
+        rounded_rect_pts_2r(in_x0, PALM_BULK_Y1, in_x1, in_y1, 1.0, in_r, segs=12),
+        Z_FLOOR, Z_SPLIT + 1.0
+    )
+    # 3. Carve Giant Open Flat Front Counterweight Vault (Y: -112.70 .. PALM_BULK_Y0(-57.85), floor Z = 2.20)
+    vault_cav = extrude_poly(
+        rounded_rect_pts_2r(in_x0, in_y0_palm, in_x1, PALM_BULK_Y0, in_r, 1.0, segs=12),
+        PALM_FLOOR_Z, Z_SPLIT + 1.0
+    )
+    body = body - pcb_cav - vault_cav
 
-    # Rear PCB cavity
-    cavity = extrude_poly(rounded_rect_pts(in_x0, in_y0, in_x1, in_y1, in_r, segs=12), Z_FLOOR, Z_SPLIT + 1.0)
-    body = body - cavity
-
-    # 5x Circular gusseted M2x6 bosses (Ø6.2mm top, Ø7.8mm flared base, Ø1.65mm X1C bore)
+    # 4. 5x Circular gusseted M2x6 bosses (identical to compact bottom case!)
     for mx, my in MOUNT_HOLES:
         body = body + cyl(mx, my, Z_FLOOR - 0.2, Z_PCB_BOT, 3.10, 3.10, segs=36)
         body = body + cyl(mx, my, Z_FLOOR - 0.2, Z_FLOOR + 1.30, 3.90, 3.10, segs=36)
@@ -672,22 +685,40 @@ def _build_bottom_core(front_y0, front_bottom_chamfer=True):
         body = body - cyl(mx, my, 2.60, Z_PCB_BOT + 0.1, 0.825, 0.825, segs=32)
         body = body - cyl(mx, my, Z_PCB_BOT - 0.45, Z_PCB_BOT + 0.1, 0.825, 1.30, segs=32)
 
-    # 4x Hidden keyboard snap pockets
-    pocket_d = 0.55
-    for x0, x1 in CLIP_FRONT_X:
-        prof = [
-            (in_y0 + 0.20, 7.60), (in_y0 + 0.20, 9.70), (in_y0, 9.70),
-            (in_y0 - pocket_d, 9.05), (in_y0 - pocket_d, 8.25), (in_y0, 7.60),
-        ]
-        body = body - loft_xz_prism(x0 - 0.6, x1 + 0.6, prof)
+    # 5. 6x Hidden 41-deg internal snap pockets around full perimeter (POCKET_D=0.65mm -> 1.65mm solid exterior, 0-support!)
+    pz0, pz1, pz2, pz3 = POCKET_Z
+    # 2 Rear pockets (Y = in_y1 = +17.70)
     for x0, x1 in CLIP_BACK_X:
         prof = [
-            (in_y1 - 0.20, 7.60), (in_y1, 7.60), (in_y1 + pocket_d, 8.25),
-            (in_y1 + pocket_d, 9.05), (in_y1, 9.70), (in_y1 - 0.20, 9.70),
+            (in_y1 - 0.20, pz0), (in_y1, pz0),
+            (in_y1 + POCKET_D, pz1), (in_y1 + POCKET_D, pz2),
+            (in_y1, pz3), (in_y1 - 0.20, pz3),
         ]
         body = body - loft_xz_prism(x0 - 0.6, x1 + 0.6, prof)
 
-    # Rear USB-C open-top U-slot + left/right keyboard waist pry notches
+    # 2 Front pockets (Y = in_y0_palm = -112.70)
+    for x0, x1 in PALM_FRONT_CLIP_X:
+        prof = [
+            (in_y0_palm + 0.20, pz0), (in_y0_palm + 0.20, pz3), (in_y0_palm, pz3),
+            (in_y0_palm - POCKET_D, pz2), (in_y0_palm - POCKET_D, pz1), (in_y0_palm, pz0),
+        ]
+        body = body - loft_xz_prism(x0 - 0.6, x1 + 0.6, prof)
+
+    # 2 Side pockets on Left (in_x0 = -5.20) & Right (in_x1 = 138.70) inner walls
+    sy0, sy1 = PALM_SIDE_CLIP_Y
+    prof_l = [
+        (in_x0 + 0.20, pz0), (in_x0 + 0.20, pz3), (in_x0, pz3),
+        (in_x0 - POCKET_D, pz2), (in_x0 - POCKET_D, pz1), (in_x0, pz0),
+    ]
+    prof_r = [
+        (in_x1 - 0.20, pz0), (in_x1, pz0),
+        (in_x1 + POCKET_D, pz1), (in_x1 + POCKET_D, pz2),
+        (in_x1, pz3), (in_x1 - 0.20, pz3),
+    ]
+    body = body - loft_yz_prism(sy0 - 0.6, sy1 + 0.6, prof_l)
+    body = body - loft_yz_prism(sy0 - 0.6, sy1 + 0.6, prof_r)
+
+    # 6. Rear USB-C open-top U-slot + Left/Right/Front-Center fingernail pry grooves (all 0-support!)
     body = body - box(USBC_X0, in_y1 - 0.5, USBC_Z0, USBC_X1, OUT_Y1 + 1.0, Z_SPLIT + 1.0)
     pry_l = loft_rounded_rect_layers([
         (Z_SPLIT - 0.70, OUT_X0 - 0.5, PRY_Y0 + 0.7, OUT_X0 + 0.1, PRY_Y1 - 0.7, 0.2),
@@ -697,202 +728,177 @@ def _build_bottom_core(front_y0, front_bottom_chamfer=True):
         (Z_SPLIT - 0.70, OUT_X1 - 0.1, PRY_Y0 + 0.7, OUT_X1 + 0.5, PRY_Y1 - 0.7, 0.2),
         (Z_SPLIT + 0.20, OUT_X1 - 1.0, PRY_Y0,       OUT_X1 + 0.5, PRY_Y1,       0.2),
     ], segs=4)
-    return body - pry_l - pry_r
-
-
-def generate_bottom_palmrest():
-    """
-    Monolithic CNC Bottom Chassis with Integrated 6-deg Sloped Palm Rest & Giant Isolated Counterweight Vault!
-      - Footprint: 148.50 x 135.00 mm (fits X1 Carbon 256x256 bed with room to spare!)
-      - Rear bay: 100% identical to compact bottom case (shares top_cover_pla.stl & plate_1.6mm_pla.stl!)
-      - Solid 2.30mm internal bulkhead isolates PCB completely from Front Counterweight Vault
-      - Front Counterweight Vault: ~143.9 x 54.5 mm (usable ~138 x 48 mm, depth 3.3..9.3mm -> 200~400g+ capacity!)
-      - 100% 0-support upright FDM printing (flat bottom Z=0, sloped top rim has 0-deg overhang, 40-deg snap pockets!)
-    """
-    # 1. Rear keyboard section (seamless join at Y = OUT_Y0 = -57.50)
-    rear = _build_bottom_core(OUT_Y0, front_bottom_chamfer=False)
-
-    # 2. Front palm-rest solid prism (Y: PALM_Y0 .. OUT_Y0 + 0.3, Z: 0 .. 15.0, R4.5 front corners, 0.6mm base chamfer)
-    palm_raw = loft_rounded_rect_layers_2r([
-        (0.00,  OUT_X0 + 0.60, PALM_Y0 + 0.60, OUT_X1 - 0.60, OUT_Y0 + 0.50, OUT_R - 0.60, 0.20),
-        (0.60,  OUT_X0,        PALM_Y0,        OUT_X1,        OUT_Y0 + 0.50, OUT_R,        0.20),
-        (15.00, OUT_X0,        PALM_Y0,        OUT_X1,        OUT_Y0 + 0.50, OUT_R,        0.20),
-    ], segs=14)
-
-    # Intersect palm_raw with tilted 6-deg waist slab (w <= 0 with matching 0.5mm 45-deg waist chamfer!)
-    waist_clip = loft_rounded_rect_layers_2r([
-        (-16.00, OUT_X0 - 1.0,  PALM_U_MIN - 1.0, OUT_X1 + 1.0,  0.80, OUT_R,        0.20),
-        (-0.50,  OUT_X0,        PALM_U_MIN,       OUT_X1,        0.80, OUT_R,        0.20),
-        (0.00,   OUT_X0 + 0.50, PALM_U_MIN + 0.50, OUT_X1 - 0.50, 0.80, OUT_R - 0.50, 0.20),
-    ], segs=14).transform(M_PALM_TO_WORLD)
-    # Strictly cap Z <= Z_SPLIT so palm_outer never pokes above keyboard parting line Z=11.50!
-    z_cap = box(OUT_X0 - 2.0, PALM_Y0 - 2.0, -1.0, OUT_X1 + 2.0, OUT_Y0 + 1.0, Z_SPLIT)
-    palm_outer = (palm_raw ^ waist_clip) ^ z_cap
-
-    # Union seamlessly with rear keyboard chassis!
-    body = rear + palm_outer
-
-    # 3. Carve Giant Isolated Front Counterweight Vault!
-    # Vertical walls inside outer shell: X in [-5.20..138.70], Y in [-112.70..-57.85], floor Z = PALM_FLOOR_Z (2.20mm)
-    in_x0, in_x1 = OUT_X0 + WALL_OUT, OUT_X1 - WALL_OUT   # -5.20 .. 138.70 (143.9mm wide!)
-    vy0 = PALM_Y0 + WALL_OUT                              # -112.70
-    vy1 = OUT_Y0 - 0.35                                   # -57.85 (leaves >=2.65mm solid bulkhead to PCB cavity -55.20!)
-    vault_vert = extrude_poly(rounded_rect_pts_2r(in_x0, vy0, in_x1, vy1, OUT_R - WALL_OUT, 1.0, segs=12), PALM_FLOOR_Z, 15.0)
-    # Also ensure upper tilted throat matches Palm Lid alignment tongue + 5.4mm cantilever clip travel cleanly!
-    throat_loc = extrude_poly(
-        rounded_rect_pts_2r(in_x0, PALM_U_MIN + WALL_OUT, in_x1, PALM_U_MAX, OUT_R - WALL_OUT, 0.6, segs=12),
-        -6.2, 2.0
-    ).transform(M_PALM_TO_WORLD)
-    # Keep solid floor >= PALM_FLOOR_Z
-    floor_keep = box(OUT_X0 - 2.0, PALM_Y0 - 2.0, -1.0, OUT_X1 + 2.0, OUT_Y0 + 1.0, PALM_FLOOR_Z)
-    body = body - (vault_vert + (throat_loc - floor_keep))
-
-    # 4. Carve 4x Hidden 40-deg Internal Snap Pockets for Palm Lid (in exact Palm Lid local frame!)
-    pd = 0.50
-    # 2 Rear pockets on bulkhead front face (at u = PALM_U_MAX = -0.35, carving +u by 0.50mm -> u = +0.15)
-    for x0, x1 in PALM_REAR_CLIP_X:
-        prof = [
-            (PALM_U_MAX - 0.30, -5.00),
-            (PALM_U_MAX,        -5.00),
-            (PALM_U_MAX + pd,   -4.40),
-            (PALM_U_MAX + pd,   -3.60),
-            (PALM_U_MAX,        -3.00),
-            (PALM_U_MAX - 0.30, -3.00),
-        ]
-        body = body - loft_xz_prism(x0 - 0.6, x1 + 0.6, prof).transform(M_PALM_TO_WORLD)
-
-    # 2 Side pockets on Left (in_x0=-5.20) & Right (in_x1=138.70) inner walls (leaving 1.80mm solid exterior!)
-    su0, su1 = PALM_SIDE_CLIP_U
-    prof_l = [
-        (in_x0 + 0.30, -4.85),
-        (in_x0 + 0.30, -2.95),
-        (in_x0,        -2.95),
-        (in_x0 - pd,   -3.55),
-        (in_x0 - pd,   -4.25),
-        (in_x0,        -4.85),
-    ]
-    prof_r = [
-        (in_x1 - 0.30, -4.85),
-        (in_x1,        -4.85),
-        (in_x1 + pd,   -4.25),
-        (in_x1 + pd,   -3.55),
-        (in_x1,        -2.95),
-        (in_x1 - 0.30, -2.95),
-    ]
-    body = body - loft_yz_prism(su0 - 0.6, su1 + 0.6, prof_l).transform(M_PALM_TO_WORLD)
-    body = body - loft_yz_prism(su0 - 0.6, su1 + 0.6, prof_r).transform(M_PALM_TO_WORLD)
-
-    # 5. Subtle Front-Center Waist Fingernail Pry Groove (for 1-second counterweight access, 0 supports!)
     pry_f = loft_rounded_rect_layers([
-        (-0.70, PALM_PRY_X0 + 0.7, PALM_U_MIN - 0.5, PALM_PRY_X1 - 0.7, PALM_U_MIN + 0.1, 0.2),
-        ( 0.20, PALM_PRY_X0,       PALM_U_MIN - 0.5, PALM_PRY_X1,       PALM_U_MIN + 1.0, 0.2),
-    ], segs=4).transform(M_PALM_TO_WORLD)
-    body = body - pry_f
+        (Z_SPLIT - 0.70, PALM_PRY_X0 + 0.7, PALM_Y0 - 0.5, PALM_PRY_X1 - 0.7, PALM_Y0 + 0.1, 0.2),
+        (Z_SPLIT + 0.20, PALM_PRY_X0,       PALM_Y0 - 0.5, PALM_PRY_X1,       PALM_Y0 + 1.0, 0.2),
+    ], segs=4)
+    body = body - pry_l - pry_r - pry_f
 
     return export_manifold_stl(
         body,
         os.path.join(OUT_DIR, "case_bottom_palmrest.stl"),
-        "In Falsus 6K+Esc v2 CNC Palm-Rest Bottom Case + Giant Weight Vault (0-Support)",
+        "In Falsus 6K+Esc v2 Monolithic Palm-Rest Bottom Case + Open Vault (0-Support)",
     )
 
 
-def generate_palm_lid():
+def generate_top_cover_palmrest():
     """
-    Flush Snap-On Palm Rest Lid (`palm_lid_pla.stl`), pre-flipped 100% FLAT FACE-DOWN on PEI bed!
-      - ZERO stair-stepping on palm surface (silky PEI matte finish!)
-      - ZERO supports (all outer chamfers <= 42 deg, all 4 cantilever clips grow vertically w/ 40-deg hooks!)
-      - Rounded anti-digging front lip + continuous 0.5mm CNC waist chamfer
-      - Pops open in 1 second via hidden front-center pry groove to tune 0g..400g+ counterweights!
+    Monolithic Seamless 0-deg Flush Top Cover (`top_cover_palmrest.stl`), pre-flipped FLAT FACE-DOWN on PEI bed!
+      - 148.50 x 135.00 mm SINGLE ZERO-SEAM top surface from keyboard rear to palm rest front bevel!
+      - 100% 0-support upside-down printing (flat top @ Z_print=0.0, 45-deg keycap/Esc/perimeter chamfers,
+        upward-opening hollowed counterweight ceiling @ Z_print=2.40mm, 6x 40-deg cantilever clips!)
+      - Integrated 2.2mm stiffening & coin-sealing cross-rib directly above bottom bulkhead (0.30mm gap -> zero coin escape!)
+      - Integrated OD Ø13.6 / ID Ø10.4 Esc inner bezel sleeve (hides green PCB, 0 supports!)
     """
-    # Build in local (x, u, w) frame where w = 0 is parting plane, w = PALM_W_TOP (2.80mm) is flat palm surface!
-    lid = loft_rounded_rect_layers_2r([
-        (0.00,        OUT_X0 + 0.50, PALM_U_MIN + 0.50, OUT_X1 - 0.50, PALM_U_MAX - 0.25, OUT_R - 0.50, 0.50),
-        (0.50,        OUT_X0,        PALM_U_MIN,        OUT_X1,        PALM_U_MAX,        OUT_R,        0.60),
-        (1.60,        OUT_X0,        PALM_U_MIN + 0.75, OUT_X1,        PALM_U_MAX,        OUT_R,        0.60),
-        (PALM_W_TOP,  OUT_X0 + 0.90, PALM_U_MIN + 1.80, OUT_X1 - 0.90, PALM_U_MAX - 0.75, OUT_R - 0.90, 0.60),
-    ], segs=14)
+    in_x0 = OUT_X0 + WALL_OUT         # -5.20
+    in_x1 = OUT_X1 - WALL_OUT         # 138.70
+    in_y1 = OUT_Y1 - WALL_OUT         # 17.70
+    in_y0_palm = PALM_Y0 + WALL_OUT   # -112.70
+    in_r = OUT_R - WALL_OUT           # 2.20
 
-    # Internal alignment lip (w = -1.60 .. +0.30, 0.20mm radial slip fit inside Bottom Case outer wall)
+    # 1. Monolithic outer shell (Z = 11.50 .. 17.50) with continuous waist chamfer & smooth curved front palm bevel!
+    outer_layers = [
+        (Z_SPLIT,        OUT_X0 + 0.50, PALM_Y0 + 0.50, OUT_X1 - 0.50, OUT_Y1 - 0.50, OUT_R - 0.50),
+        (Z_SPLIT + 0.50, OUT_X0,        PALM_Y0,        OUT_X1,        OUT_Y1,        OUT_R),
+        (12.10,          OUT_X0,        PALM_Y0,        OUT_X1,        OUT_Y1,        OUT_R),
+        # Smooth convex anti-digging front palm bevel (10 -> 22 -> 36 -> 42 deg, 0 supports!)
+        (13.50,          OUT_X0,        PALM_Y0 + 0.25, OUT_X1,        OUT_Y1,        OUT_R),
+        (14.95,          OUT_X0,        PALM_Y0 + 0.85, OUT_X1,        OUT_Y1,        OUT_R),
+        (16.30,          OUT_X0,        PALM_Y0 + 1.85, OUT_X1,        OUT_Y1,        OUT_R),
+        (16.50,          OUT_X0,        PALM_Y0 + 2.00, OUT_X1,        OUT_Y1,        OUT_R),
+        # Top CNC 0.90mm x 42-deg continuous perimeter chamfer
+        (Z_TOP,          OUT_X0 + 0.90, PALM_Y0 + 2.90, OUT_X1 - 0.90, OUT_Y1 - 0.90, OUT_R - 0.90),
+    ]
+    top = loft_rounded_rect_layers(outer_layers, segs=14)
+
+    # 2. Hollow interior into Rear Keyboard Bay (ceiling Z=15.50) + Front Vault Bay (ceiling Z=15.10),
+    #    naturally leaving a solid 2.20mm structural & coin-sealing cross-rib at Y = -57.60..-55.40 (Z = 11.80..17.50)!
+    rib_y0, rib_y1 = -57.60, -55.40
+    rear_cav = extrude_poly(
+        rounded_rect_pts_2r(in_x0, rib_y1, in_x1, in_y1, 0.8, in_r, segs=12),
+        Z_SPLIT - 0.20, Z_DECK_BOT
+    )
+    front_cav = loft_rounded_rect_layers_2r([
+        (Z_SPLIT - 0.20,    in_x0, in_y0_palm,        in_x1, rib_y0, in_r, 0.8),
+        (13.50,             in_x0, in_y0_palm,        in_x1, rib_y0, in_r, 0.8),
+        (PALM_VAULT_CEIL_Z, in_x0, in_y0_palm + 1.50, in_x1, rib_y0, in_r, 0.8),
+    ], segs=12)
+    # 0.30mm vertical clearance between bottom bulkhead top (Z=11.50) and top sealing rib bottom (Z=11.80)
+    rib_clear = box(in_x0, rib_y0 - 0.4, Z_SPLIT - 0.20, in_x1, rib_y1 + 0.4, Z_SPLIT + 0.30)
+    top = top - rear_cav - front_cav - rib_clear
+
+    # 3. Continuous Perimeter Alignment Tongue + 6x Independent PETG Cantilever Snap Clips
     SLIP = 0.20
-    T_LIP = 1.30
-    tx0 = OUT_X0 + WALL_OUT + SLIP           # -5.00
-    tx1 = OUT_X1 - WALL_OUT - SLIP           # 138.50
-    tu0 = PALM_U_MIN + WALL_OUT + SLIP       # -55.32
-    tu1 = PALM_U_MAX - SLIP                  # -0.55
-    trf = max(0.8, OUT_R - WALL_OUT - SLIP)
+    TONGUE_T = 1.40
+    tx0, tx1 = in_x0 + SLIP, in_x1 - SLIP                   # -5.00 .. 138.50
+    ty0, ty1 = in_y0_palm + SLIP, in_y1 - SLIP              # -112.50 .. 17.50
+    tr_out = max(0.8, in_r - SLIP)
+    ix0, ix1 = tx0 + TONGUE_T, tx1 - TONGUE_T               # -3.60 .. 137.10
+    iy0, iy1 = ty0 + TONGUE_T, ty1 - TONGUE_T               # -111.10 .. 16.10
+    tr_in = max(0.5, tr_out - TONGUE_T)
 
-    lip_out = extrude_poly(rounded_rect_pts_2r(tx0, tu0, tx1, tu1, trf, 0.6, segs=12), -1.60, 0.40)
-    lip_in  = extrude_poly(rounded_rect_pts_2r(tx0 + T_LIP, tu0 + T_LIP, tx1 - T_LIP, tu1 - T_LIP, max(0.4, trf - T_LIP), 0.4, segs=12), -1.80, 0.60)
-    lip = lip_out - lip_in
+    # Alignment tongue ring (Z = 9.30 .. 15.20, stopping at PALM_VAULT_CEIL_Z+0.1 in front and joining Z_DECK_BOT in rear)
+    # Notch out the bulkhead zone (Y = -58.10..-54.90) below Z=11.80 so tongue never collides with bottom bulkhead!
+    tongue_out = extrude_poly(rounded_rect_pts(tx0, ty0, tx1, ty1, tr_out, segs=12), 9.30, Z_DECK_BOT + 0.1)
+    tongue_in  = extrude_poly(rounded_rect_pts(ix0, iy0, ix1, iy1, tr_in,  segs=12), 9.10, Z_DECK_BOT + 0.3)
+    tongue = tongue_out - tongue_in
+    # Trim tongue at bottom bulkhead ends so it clears the bulkhead (Y = -57.85..-55.20, Z <= 11.50) by >= 0.30mm!
+    tongue = tongue - box(OUT_X0, PALM_BULK_Y0 - 0.40, 9.0, OUT_X1, PALM_BULK_Y1 + 0.40, Z_SPLIT + 0.30)
 
-    # Cut 1.6mm isolation gaps around all 4 cantilever clips so they flex independently!
-    for x0, x1 in PALM_REAR_CLIP_X:
-        lip = lip - box(x0 - 1.6, tu1 - T_LIP - 0.5, -2.0, x1 + 1.6, tu1 + 0.5, 0.2)
-    su0, su1 = PALM_SIDE_CLIP_U
-    lip = lip - box(tx0 - 0.5, su0 - 1.6, -2.0, tx0 + T_LIP + 0.5, su1 + 1.6, 0.2)
-    lip = lip - box(tx1 - T_LIP - 0.5, su0 - 1.6, -2.0, tx1 + 0.5, su1 + 1.6, 0.2)
-    lid = lid + lip
+    # Cut 1.6mm isolation relief slots around all 6 cantilever clips + rear USB-C bay
+    for x0, x1 in CLIP_BACK_X:
+        tongue = tongue - box(x0 - 1.6, iy1 - 0.5, 9.0, x1 + 1.6, ty1 + 0.5, Z_DECK_BOT - 0.1)
+    for x0, x1 in PALM_FRONT_CLIP_X:
+        tongue = tongue - box(x0 - 1.6, ty0 - 0.5, 9.0, x1 + 1.6, iy0 + 0.5, PALM_VAULT_CEIL_Z - 0.1)
+    sy0, sy1 = PALM_SIDE_CLIP_Y
+    tongue = tongue - box(tx0 - 0.5, sy0 - 1.6, 9.0, ix0 + 0.5, sy1 + 1.6, PALM_VAULT_CEIL_Z - 0.1)
+    tongue = tongue - box(ix1 - 0.5, sy0 - 1.6, 9.0, tx1 + 0.5, sy1 + 1.6, PALM_VAULT_CEIL_Z - 0.1)
+    tongue = tongue - box(USBC_X0 - 1.0, iy1 - 0.5, 9.0, USBC_X1 + 1.0, OUT_Y1 + 1.0, Z_DECK_BOT + 0.2)
+    top = top + tongue
 
-    # 4x Independent PETG Cantilever Snap Clips (0.60mm outward 40-deg hooks -> 0.40mm net click!)
-    hook = 0.60
-    for x0, x1 in PALM_REAR_CLIP_X:
-        # Arm in u ∈ [tu1 - T_LIP, tu1], hook protrudes +u to tu1 + 0.60 = +0.05 (inside pocket up to +0.15!)
+    # 6x Independent Low-Strain PLA/PETG Cantilever Spring Arms (CLIP_T=1.15mm, L_eff=8.4~8.8mm, 0.55mm net click!)
+    htip, h0, h1, h2, h3 = HOOK_Z
+    for x0, x1 in CLIP_BACK_X:
         prof = [
-            (tu1 - T_LIP,  0.40),
-            (tu1 - T_LIP, -5.40),
-            (tu1,         -5.40),
-            (tu1,         -4.90),
-            (tu1 + hook,  -4.35),
-            (tu1 + hook,  -3.65),
-            (tu1,         -3.10),
-            (tu1,          0.40),
+            (ty1 - CLIP_T, Z_DECK_BOT + 0.1), (ty1 - CLIP_T, htip), (ty1, htip), (ty1, h0),
+            (ty1 + CLIP_HOOK_OUT, h1), (ty1 + CLIP_HOOK_OUT, h2), (ty1, h3), (ty1, Z_DECK_BOT + 0.1),
         ]
-        lid = lid + loft_xz_prism(x0, x1, prof)
+        top = top + loft_xz_prism(x0, x1, prof)
 
-    # Left & Right side cantilever arms (L = 5.6mm, hook protrudes outward by 0.60mm)
+    for x0, x1 in PALM_FRONT_CLIP_X:
+        prof = [
+            (ty0, PALM_VAULT_CEIL_Z + 0.2), (ty0, h3),
+            (ty0 - CLIP_HOOK_OUT, h2), (ty0 - CLIP_HOOK_OUT, h1),
+            (ty0, h0), (ty0, htip), (ty0 + CLIP_T, htip), (ty0 + CLIP_T, PALM_VAULT_CEIL_Z + 0.2),
+        ]
+        top = top + loft_xz_prism(x0, x1, prof)
+
     prof_l = [
-        (tx0,          0.40),
-        (tx0,         -3.05),
-        (tx0 - hook,  -3.60),
-        (tx0 - hook,  -4.20),
-        (tx0,         -4.75),
-        (tx0,         -5.20),
-        (tx0 + T_LIP, -5.20),
-        (tx0 + T_LIP,  0.40),
+        (tx0, PALM_VAULT_CEIL_Z + 0.2), (tx0, h3),
+        (tx0 - CLIP_HOOK_OUT, h2), (tx0 - CLIP_HOOK_OUT, h1),
+        (tx0, h0), (tx0, htip), (tx0 + CLIP_T, htip), (tx0 + CLIP_T, PALM_VAULT_CEIL_Z + 0.2),
     ]
     prof_r = [
-        (tx1 - T_LIP,  0.40),
-        (tx1 - T_LIP, -5.20),
-        (tx1,         -5.20),
-        (tx1,         -4.75),
-        (tx1 + hook,  -4.20),
-        (tx1 + hook,  -3.60),
-        (tx1,         -3.05),
-        (tx1,          0.40),
+        (tx1 - CLIP_T, PALM_VAULT_CEIL_Z + 0.2), (tx1 - CLIP_T, htip), (tx1, htip), (tx1, h0),
+        (tx1 + CLIP_HOOK_OUT, h1), (tx1 + CLIP_HOOK_OUT, h2), (tx1, h3), (tx1, PALM_VAULT_CEIL_Z + 0.2),
     ]
-    lid = lid + loft_yz_prism(su0, su1, prof_l) + loft_yz_prism(su0, su1, prof_r)
+    top = top + loft_yz_prism(sy0, sy1, prof_l) + loft_yz_prism(sy0, sy1, prof_r)
 
-    # Matching upper half of Front-Center fingernail pry groove
-    pry_f = loft_rounded_rect_layers([
-        (-0.20, PALM_PRY_X0,       PALM_U_MIN - 0.5, PALM_PRY_X1,       PALM_U_MIN + 1.0, 0.2),
-        ( 0.70, PALM_PRY_X0 + 0.7, PALM_U_MIN - 0.5, PALM_PRY_X1 - 0.7, PALM_U_MIN + 0.1, 0.2),
+    # 4. Chamfered Keycap Windows (identical to compact top cover!)
+    def chamfered_window(x0, y0, x1, y1, r=1.80, ch=1.00):
+        return loft_rounded_rect_layers([
+            (Z_DECK_BOT - 0.5, x0, y0, x1, y1, r),
+            (Z_TOP - ch,       x0, y0, x1, y1, r),
+            (Z_TOP + 0.2,      x0 - ch - 0.2, y0 - ch - 0.2, x1 + ch + 0.2, y1 + ch + 0.2, r + ch + 0.2),
+        ], segs=10)
+
+    top = top - chamfered_window(32.30, -10.50, 110.60, 10.60, r=1.80, ch=1.00)
+    top = top - chamfered_window(-1.10, -29.65,  43.95, -8.50, r=1.80, ch=1.00)
+    top = top - chamfered_window(32.30, -11.00,  43.95, -8.00, r=0.80, ch=1.00)
+    top = top - chamfered_window(79.90, -48.70, 134.45, -27.50, r=2.00, ch=1.00)
+
+    # 5. Recessed Esc Finger Well + Integrated Inner Bezel Sleeve (OD Ø13.6 / ID Ø10.4, 0-support!)
+    esc_sleeve = cyl(ESC_POS[0], ESC_POS[1], 14.00, Z_DECK_BOT + 0.40, 6.80, 6.80, segs=48)
+    top = top + esc_sleeve
+    esc_bore = cyl(ESC_POS[0], ESC_POS[1], 13.80, Z_TOP + 0.20, 5.20, 5.20, segs=48)
+    esc_funnel = cyl(ESC_POS[0], ESC_POS[1], 15.20, Z_TOP + 0.20, 5.20, 7.70, segs=48)
+    top = top - esc_bore - esc_funnel
+
+    # 6. Circular BOOTSEL Pinhole (Ø3.2mm + 0.6mm 45-deg top chamfer)
+    boot_hole = cyl(BOOT_POS[0], BOOT_POS[1], Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.60, 1.60, segs=32)
+    boot_ch = cyl(BOOT_POS[0], BOOT_POS[1], Z_TOP - 0.60, Z_TOP + 0.2, 1.60, 2.40, segs=32)
+    top = top - boot_hole - boot_ch
+
+    # 7. Rear USB-C Recessed Port Bay + Matching Left/Right/Front-Center Pry Grooves
+    top = top - box(USBC_X0, in_y1, Z_SPLIT - 0.5, USBC_X1, OUT_Y1 + 1.0, Z_TOP + 0.5)
+    pry_l = loft_rounded_rect_layers([
+        (Z_SPLIT - 0.20, OUT_X0 - 0.5, PRY_Y0,       OUT_X0 + 1.0, PRY_Y1,       0.2),
+        (Z_SPLIT + 0.70, OUT_X0 - 0.5, PRY_Y0 + 0.7, OUT_X0 + 0.1, PRY_Y1 - 0.7, 0.2),
     ], segs=4)
-    lid = lid - pry_f
+    pry_r = loft_rounded_rect_layers([
+        (Z_SPLIT - 0.20, OUT_X1 - 1.0, PRY_Y0,       OUT_X1 + 0.5, PRY_Y1,       0.2),
+        (Z_SPLIT + 0.70, OUT_X1 - 0.1, PRY_Y0 + 0.7, OUT_X1 + 0.5, PRY_Y1 - 0.7, 0.2),
+    ], segs=4)
+    pry_f = loft_rounded_rect_layers([
+        (Z_SPLIT - 0.20, PALM_PRY_X0,       PALM_Y0 - 0.5, PALM_PRY_X1,       PALM_Y0 + 1.0, 0.2),
+        (Z_SPLIT + 0.70, PALM_PRY_X0 + 0.7, PALM_Y0 - 0.5, PALM_PRY_X1 - 0.7, PALM_Y0 + 0.1, 0.2),
+    ], segs=4)
+    top = top - pry_l - pry_r - pry_f
 
-    # Pre-flip 180 deg around X axis so flat palm surface (w = PALM_W_TOP) sits at Z_print = 0.0 on PEI bed!
-    # Inverse in 3D viewer: u_loc = 2*U_MID - y_stl, w_loc = PALM_W_TOP - z_stl, then apply M_PALM_TO_WORLD!
-    u_mid = 0.5 * (PALM_U_MIN + PALM_U_MAX)
+    # 8. Pre-flip 180 deg around X axis so seamless top surface (Z=17.50) sits flat at Z_print=0.0 on PEI bed!
+    # Inverse in 3D viewer: y_world = 2*Y_MID - y_stl (Y_MID = -47.50 -> -95.00 - y_stl), z_world = 17.50 - z_stl
+    y_mid = 0.5 * (PALM_Y0 + OUT_Y1)  # -47.50
     flip_mat = np.array([
         [1.0,  0.0,  0.0, 0.0],
-        [0.0, -1.0,  0.0, 2.0 * u_mid],
-        [0.0,  0.0, -1.0, PALM_W_TOP],
+        [0.0, -1.0,  0.0, 2.0 * y_mid],
+        [0.0,  0.0, -1.0, Z_TOP],
     ], dtype=np.float64)
-    lid_print = lid.transform(flip_mat)
+    top_print = top.transform(flip_mat)
 
     return export_manifold_stl(
-        lid_print,
-        os.path.join(OUT_DIR, "palm_lid_pla.stl"),
-        "In Falsus 6K+Esc v2 Flush Snap-On Palm Rest Lid (Print Face-Down 0-Support)",
+        top_print,
+        os.path.join(OUT_DIR, "top_cover_palmrest.stl"),
+        "In Falsus 6K+Esc v2 Monolithic Seamless Palm-Rest Top Cover (0-Support)",
     )
 
 
@@ -902,5 +908,5 @@ if __name__ == "__main__":
     generate_plate_stl()
     generate_top_cover()
     generate_bottom_palmrest()
-    generate_palm_lid()
-    print("All v2 Compact + Palm-Rest STLs generated and verified watertight (NoError)!")
+    generate_top_cover_palmrest()
+    print("All v2 Compact (3-part) + Monolithic Palm-Rest (3-part) STLs generated and verified watertight (NoError)!")

@@ -56,7 +56,14 @@ SWITCHES = [
 ]
 
 ESC_CAD = (4.50, 6.00)   # SW7 (rotated 90° so 5mm span is X, 12.5mm span is Y -> >1.6mm margin to all edges!), net GP6_ESC (net_id=8)
-RP_CAD  = (22.50, 3.25)  # U1 center (18.0 x 23.5 mm; top edge flush at y_up=+15.00 -> y_k=20.00)
+RP_CAD  = (22.50, 2.45)  # U1 pin-array center (shifted -0.80mm vs v1 so real RP2040-Zero top edge sits flush at y_up=+15.00 -> y_k=20.00)
+# Milled NPTH oval slot cutout beneath U1 (11.6 x 18.8 mm stadium slot -> guaranteed milled in BOTH KiCad & EasyEDA Pro 2D/3D/Gerber!)
+# Lets RP2040-Zero underside SMD components (~0.9-1.0mm tall) drop inside the 1.6mm PCB for 0.00mm flat seating without tape!
+CUT_W, CUT_H = 11.60, 18.80
+CUT_R = CUT_W / 2.0  # 5.80mm stadium end radius
+_UX_K, _UY_K = to_kicad(RP_CAD[0], RP_CAD[1])
+CUT_X0, CUT_X1 = round(_UX_K - CUT_W / 2.0, 4), round(_UX_K + CUT_W / 2.0, 4)  # 39.70 .. 51.30
+CUT_Y0, CUT_Y1 = round(_UY_K - CUT_H / 2.0, 4), round(_UY_K + CUT_H / 2.0, 4)  # 23.15 .. 41.95
 
 MOUNT_HOLES_CAD = [
     (4.50,    -5.00),
@@ -170,9 +177,9 @@ def write_kicad_sch():
     lines.append('  (paper "A4")')
     lines.append('  (title_block')
     lines.append('    (title "In Falsus 6K+Esc Custom Rhythm Keyboard")')
-    lines.append('    (rev "1.0")')
-    lines.append('    (comment 1 "RP2040-Zero Direct-Pin 7-Key (GP0..GP6) — True NKRO 1000Hz")')
-    lines.append('    (comment 2 "Standard MX 5-Pin Kailh Hotswap + 2u PCB Stabs + 12x12x6mm Esc")')
+    lines.append('    (rev "2.0")')
+    lines.append('    (comment 1 "RP2040-Zero Direct-Pin 7-Key (GP0..GP6) — Pure SMD Castellated + Underside Cutout")')
+    lines.append('    (comment 2 "Standard MX 5-Pin Kailh Hotswap + 2u PCB Stabs (Clip/Screw) + 12x12x6mm Esc")')
     lines.append('  )')
 
     # Embedded lib_symbols: SW_Push, RP2040_Zero, power:GND
@@ -266,6 +273,14 @@ def write_kicad_sch():
     gnd_ux, gnd_uy = round(ux - 12.7, 4), round(uy - 7.62, 4)
     lines.append(f'  (wire (pts (xy {gnd_ux} {gnd_uy}) (xy {gnd_ux-7.62} {gnd_uy})) (stroke (width 0) (type default)) (uuid "{uid()}"))')
     lines.append(f'  (label "GND" (at {gnd_ux-7.62} {gnd_uy} 0) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "{uid()}"))')
+
+    # Add explicit KiCad no_connect flags on all 10 unused U1 pins so schematic ERC has 0 warnings!
+    for idx in (0, 2, 3, 4, 5, 6, 7, 8):  # Left unused: 5V, 3V3, GP29..GP14
+        py_nc = round(uy - (10.16 - idx * 2.54), 4)
+        lines.append(f'  (no_connect (at {round(ux - 12.7, 4)} {py_nc}) (uuid "{uid()}"))')
+    for idx in (7, 8):  # Right unused: GP7, GP8
+        py_nc = round(uy - (10.16 - idx * 2.54), 4)
+        lines.append(f'  (no_connect (at {round(ux + 12.7, 4)} {py_nc}) (uuid "{uid()}"))')
 
     # Wire net labels out of U1 GP0..GP6 (right side pins 23..17)
     all_keys_sch = [
@@ -365,12 +380,12 @@ def build_pcb():
     out.append(f'  (gr_line (start {BX1-BR:.4f} {BY1:.4f}) (end {BX0+BR:.4f} {BY1:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
     out.append(f'  (gr_line (start {BX0:.4f} {BY1-BR:.4f}) (end {BX0:.4f} {BY0+BR:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
 
-    def add_arc_corner(cx, cy, a0, a1):
+    def add_arc_corner(cx, cy, a0, a1, r=BR):
         # KiCad gr_arc uses start, mid, end
         am = 0.5 * (a0 + a1)
-        sx, sy = cx + BR * math.cos(a0), cy + BR * math.sin(a0)
-        mx, my = cx + BR * math.cos(am), cy + BR * math.sin(am)
-        ex, ey = cx + BR * math.cos(a1), cy + BR * math.sin(a1)
+        sx, sy = cx + r * math.cos(a0), cy + r * math.sin(a0)
+        mx, my = cx + r * math.cos(am), cy + r * math.sin(am)
+        ex, ey = cx + r * math.cos(a1), cy + r * math.sin(a1)
         out.append(f'  (gr_arc (start {sx:.4f} {sy:.4f}) (mid {mx:.4f} {my:.4f}) (end {ex:.4f} {ey:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
 
     add_arc_corner(BX1 - BR, BY0 + BR, -math.pi/2, 0.0)
@@ -379,9 +394,9 @@ def build_pcb():
     add_arc_corner(BX0 + BR, BY0 + BR, math.pi, 3*math.pi/2)
 
     # Board Silkscreen Title & Markers
-    out.append(f'  (gr_text "In Falsus 6K+Esc v1.0" (at {BX0+34:.2f} {BY1-5.0:.2f}) (layer "F.SilkS") (effects (font (size 1.6 1.6) (thickness 0.3))) (tstamp "{uid()}"))')
-    out.append(f'  (gr_text "In Falsus 6K+Esc v1.0 | RP2040-Zero Direct Pin" (at {BX0+68:.2f} {BY1-5.0:.2f}) (layer "B.SilkS") (effects (font (size 1.4 1.4) (thickness 0.25)) (justify mirror)) (tstamp "{uid()}"))')
-    out.append(f'  (gr_text "USB-C ^" (at {OX+22.50:.2f} {BY0+3.0:.2f}) (layer "F.SilkS") (effects (font (size 1.1 1.1) (thickness 0.2))) (tstamp "{uid()}"))')
+    out.append(f'  (gr_text "In Falsus 6K+Esc v2.0" (at {BX0+34:.2f} {BY1-5.0:.2f}) (layer "F.SilkS") (effects (font (size 1.6 1.6) (thickness 0.3))) (tstamp "{uid()}"))')
+    out.append(f'  (gr_text "In Falsus 6K+Esc v2.0 | RP2040-Zero Direct Pin" (at {BX0+68:.2f} {BY1-5.0:.2f}) (layer "B.SilkS") (effects (font (size 1.4 1.4) (thickness 0.25)) (justify mirror)) (tstamp "{uid()}"))')
+    out.append(f'  (gr_text "USB-C ^" (at {OX+22.50:.2f} {BY0+1.45:.2f}) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.18))) (tstamp "{uid()}"))')
 
     def fp_rect_lines(x0, y0, x1, y1, layer="F.SilkS", w=0.15):
         return "\n".join([
@@ -418,11 +433,13 @@ def build_pcb():
   )''')
         pads_record.append(dict(ref=f"H{i}", pad="", net=0, x=kx, y=ky, w=2.2, h=2.2, drill=2.2, layers={"F.Cu", "B.Cu"}, kind="npth"))
 
-    # --- U1: Waveshare RP2040-Zero (18.0 x 23.5 mm, 2x9 edge pins at ±7.62 mm, 2.54mm pitch) ---
-    # Top edge of RP2040-Zero flush with PCB top edge BY0 = 20.00 mm -> board spans y_k: 20.00..43.50, center y_k = 31.75 mm!
-    # Pin 1 (5V) & Pin 23 (GP0) sit at y_k = BY0 + 1.59 = 21.59 mm (local y = -10.16 mm from center 31.75 mm!)
-    # Pin 9 (GP14) & Pin 15 (GP8) sit at y_k = 21.59 + 8*2.54 = 41.91 mm (local y = +10.16 mm from center 31.75 mm!)
-    ux, uy = to_kicad(RP_CAD[0], RP_CAD[1])  # (45.50, 31.75)
+    # --- U1: Waveshare RP2040-Zero (18.0 x 23.5 mm) — v2 Pure F.Cu SMD Castellated Footprint ---
+    # Physical board spans y_k: 20.00..43.50 (local y = -12.55..+10.95 around pin-array center uy = 32.55 mm).
+    # Pin 1 (5V) & Pin 23 (GP0) sit at y_k = 22.39 mm (2.39mm from top edge, matching real hardware!).
+    # Pin 9 (GP14) & Pin 15 (GP8) sit at y_k = 42.71 mm.
+    # Pure F.Cu SMD pads (2.50 x 1.65 mm at lx = ±8.75 mm -> spanning ±7.50 .. ±10.00 mm) extend 1.00 mm OUTSIDE
+    # the ±9.00 mm castellated board edges for effortless flat drag-soldering, paired with the 11.6 x 17.5 mm cutout below.
+    ux, uy = to_kicad(RP_CAD[0], RP_CAD[1])  # (45.50, 32.55)
     u1_pin_coords = {}  # pin_name -> (abs_x, abs_y)
 
     left_pin_defs = [
@@ -444,32 +461,34 @@ def build_pcb():
     rp_lines = [
         f'  (footprint "Custom:Waveshare_RP2040_Zero" (layer "F.Cu") (at {ux:.4f} {uy:.4f})',
         f'    (path "/{ROOT_UUID}/{SYM_UUIDS["U1"]}")',
-        '    (fp_text reference "U1" (at 0 -13.2) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.15))))',
-        '    (fp_text value "RP2040-Zero" (at 0 13.5) (layer "F.Fab") (effects (font (size 1.0 1.0) (thickness 0.15))))',
-        fp_rect_lines(-9.0, -11.75, 9.0, 11.75, "F.SilkS", 0.15),
-        fp_rect_lines(-4.5, -12.5, 4.5, -5.5, "F.Fab", 0.15),
-        '    (fp_text user "RP2040-Zero (USB UP)" (at 0 0) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15))))',
+        '    (fp_text reference "U1" (at 0 -10.5) (layer "F.Fab") (effects (font (size 1.0 1.0) (thickness 0.15))))',
+        '    (fp_text value "RP2040-Zero" (at 0 12.2) (layer "F.Fab") (effects (font (size 1.0 1.0) (thickness 0.15))))',
+        fp_rect_lines(-9.0, -12.55, 9.0, 10.95, "F.Fab", 0.15),
+        fp_rect_lines(-4.5, -13.30, 4.5, -6.30, "F.Fab", 0.15),
+        # Crisp F.SilkS alignment line at bottom of RP2040-Zero (clear of all SMD pads & milled slot!)
+        '    (fp_line (start -6.5 10.95) (end 6.5 10.95) (stroke (width 0.18) (type solid)) (layer "F.SilkS"))',
+        '    (fp_text user "RP2040-Zero" (at 0 10.2) (layer "F.SilkS") (effects (font (size 0.8 0.8) (thickness 0.14))))',
+        # Native NPTH Oval Slot (11.60 x 18.80 mm) — guarantees 100% milled thru-hole in BOTH KiCad & EasyEDA Pro 2D/3D/Gerber!
+        f'    (pad "" np_thru_hole oval (at 0 0) (size {CUT_W:.2f} {CUT_H:.2f}) (drill oval {CUT_W:.2f} {CUT_H:.2f}) (layers "*.Cu" "*.Mask"))',
     ]
-    # Use elongated thru_hole oval pads (2.4 x 1.65 mm, drill 1.0 mm) so users can EITHER
-    # castellated surface-solder flat onto F.Cu OR use 2.54mm pin headers!
     for idx, (pnum, pname, nid) in enumerate(left_pin_defs):
         ly = round(-10.16 + idx * 2.54, 4)
-        lx = -7.62
+        lx = -8.75
         ax, ay = round(ux + lx, 4), round(uy + ly, 4)
         u1_pin_coords[pname] = (ax, ay)
         net_str = f' (net {nid} "{NETS[nid][1]}")' if nid else ''
-        rp_lines.append(f'    (pad "{pnum}" thru_hole oval (at {lx:.4f} {ly:.4f}) (size 2.4 1.65) (drill 1.0) (layers "*.Cu" "*.Mask"){net_str})')
-        rp_lines.append(f'    (fp_text user "{pname}" (at {lx+2.4:.2f} {ly:.2f}) (layer "F.SilkS") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify left)))')
-        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=2.4, h=1.65, drill=1.0, layers={"F.Cu", "B.Cu"}, kind="tht"))
+        rp_lines.append(f'    (pad "{pnum}" smd roundrect (at {lx:.4f} {ly:.4f}) (size 2.50 1.65) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.15){net_str})')
+        rp_lines.append(f'    (fp_text user "{pname}" (at {lx-1.60:.2f} {ly:.2f}) (layer "F.Fab") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify right)))')
+        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=2.50, h=1.65, drill=0.0, layers={"F.Cu"}, kind="smd"))
     for idx, (pnum, pname, nid) in enumerate(right_pin_defs):
         ly = round(-10.16 + idx * 2.54, 4)
-        lx = 7.62
+        lx = 8.75
         ax, ay = round(ux + lx, 4), round(uy + ly, 4)
         u1_pin_coords[pname] = (ax, ay)
         net_str = f' (net {nid} "{NETS[nid][1]}")' if nid else ''
-        rp_lines.append(f'    (pad "{pnum}" thru_hole oval (at {lx:.4f} {ly:.4f}) (size 2.4 1.65) (drill 1.0) (layers "*.Cu" "*.Mask"){net_str})')
-        rp_lines.append(f'    (fp_text user "{pname}" (at {lx-2.4:.2f} {ly:.2f}) (layer "F.SilkS") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify right)))')
-        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=2.4, h=1.65, drill=1.0, layers={"F.Cu", "B.Cu"}, kind="tht"))
+        rp_lines.append(f'    (pad "{pnum}" smd roundrect (at {lx:.4f} {ly:.4f}) (size 2.50 1.65) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.15){net_str})')
+        rp_lines.append(f'    (fp_text user "{pname}" (at {lx+1.60:.2f} {ly:.2f}) (layer "F.Fab") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify left)))')
+        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=2.50, h=1.65, drill=0.0, layers={"F.Cu"}, kind="smd"))
     rp_lines.append('  )')
     out.append("\n".join(rp_lines))
 
@@ -492,8 +511,8 @@ def build_pcb():
         sl = [
             f'  (footprint "{fp_name}" (layer "F.Cu") (at {kx:.4f} {ky:.4f})',
             f'    (path "/{ROOT_UUID}/{SYM_UUIDS[ref]}")',
-            f'    (fp_text reference "{ref}" (at 0 5.5) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.15))))',
-            f'    (fp_text value "{label}" (at 0 7.2) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.15))))',
+            f'    (fp_text reference "{ref}" (at 0 5.3) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15))))',
+            f'    (fp_text value "{label}" (at 0 8.5) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.16))))',
             fp_rect_lines(-7.0, -7.0, 7.0, 7.0, "F.SilkS", 0.15),
             fp_rect_lines(-cap_hw, -cap_hh, cap_hw, cap_hh, "F.Fab", 0.10),
             # Back silkscreen Kailh socket body guide so soldering orientation is foolproof!
@@ -505,18 +524,18 @@ def build_pcb():
             '    (pad "" np_thru_hole circle (at 5.08 0) (size 1.70 1.70) (drill 1.70) (layers "*.Cu" "*.Mask"))',
             '    (pad "" np_thru_hole circle (at -3.81 -2.54) (size 3.05 3.05) (drill 3.05) (layers "*.Cu" "*.Mask"))',
             '    (pad "" np_thru_hole circle (at 2.54 -5.08) (size 3.05 3.05) (drill 3.05) (layers "*.Cu" "*.Mask"))',
-            # Kailh SMD electrical pads on B.Cu
-            '    (pad "1" smd rect (at -7.56 -2.54) (size 2.55 2.50) (layers "B.Cu" "B.Paste" "B.Mask") (net 1 "GND"))',
-            f'    (pad "2" smd rect (at 6.29 -5.08) (size 2.55 2.50) (layers "B.Cu" "B.Paste" "B.Mask") (net {nid} "{net_name}"))',
+            # Kailh SMD electrical pads on B.Cu (v2: widened +0.40mm outward for easier lead-free soldering & stronger copper peel strength)
+            '    (pad "1" smd rect (at -7.76 -2.54) (size 2.95 2.60) (layers "B.Cu" "B.Paste" "B.Mask") (net 1 "GND"))',
+            f'    (pad "2" smd rect (at 6.49 -5.08) (size 2.95 2.60) (layers "B.Cu" "B.Paste" "B.Mask") (net {nid} "{net_name}"))',
         ]
         # Record switch NPTH & SMD pads
         for hx, hy, hd in [(0,0,3.99), (-5.08,0,1.70), (5.08,0,1.70), (-3.81,-2.54,3.05), (2.54,-5.08,3.05)]:
             pads_record.append(dict(ref=ref, pad="", net=0, x=round(kx+hx,4), y=round(ky+hy,4), w=hd, h=hd, drill=hd, layers={"F.Cu","B.Cu"}, kind="npth"))
-        p1 = (round(kx - 7.56, 4), round(ky - 2.54, 4))
-        p2 = (round(kx + 6.29, 4), round(ky - 5.08, 4))
+        p1 = (round(kx - 7.76, 4), round(ky - 2.54, 4))
+        p2 = (round(kx + 6.49, 4), round(ky - 5.08, 4))
         sw_pad_coords[ref] = {1: p1, 2: p2}
-        pads_record.append(dict(ref=ref, pad="1", net=1,   x=p1[0], y=p1[1], w=2.55, h=2.50, drill=0, layers={"B.Cu"}, kind="smd"))
-        pads_record.append(dict(ref=ref, pad="2", net=nid, x=p2[0], y=p2[1], w=2.55, h=2.50, drill=0, layers={"B.Cu"}, kind="smd"))
+        pads_record.append(dict(ref=ref, pad="1", net=1,   x=p1[0], y=p1[1], w=2.95, h=2.60, drill=0, layers={"B.Cu"}, kind="smd"))
+        pads_record.append(dict(ref=ref, pad="2", net=nid, x=p2[0], y=p2[1], w=2.95, h=2.60, drill=0, layers={"B.Cu"}, kind="smd"))
 
         if has_stab:
             for sx in (-11.938, 11.938):
@@ -538,8 +557,8 @@ def build_pcb():
     sw_pad_coords["SW7"] = {1: sw7_p1, 2: sw7_p2}
     out.append(f'''  (footprint "Custom:SW_Tactile_12x12_THT" (layer "F.Cu") (at {ex:.4f} {ey:.4f})
     (path "/{ROOT_UUID}/{SYM_UUIDS["SW7"]}")
-    (fp_text reference "SW7" (at 0 -8.0) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.15))))
-    (fp_text value "Esc_12x12x6" (at 0 8.2) (layer "F.SilkS") (effects (font (size 0.9 0.9) (thickness 0.15))))
+    (fp_text reference "SW7" (at 0 -8.0) (layer "F.SilkS") hide (effects (font (size 0.9 0.9) (thickness 0.15))))
+    (fp_text value "Esc" (at 0 0) (layer "F.SilkS") (effects (font (size 1.1 1.1) (thickness 0.18))))
 {fp_rect_lines(-6.0, -6.0, 6.0, 6.0, "F.SilkS", 0.15)}
 {fp_circle_lines(0, 0, 3.4, "F.SilkS", 0.15)}
     (pad "1" thru_hole circle (at -2.50 -6.25) (size 2.3 2.3) (drill 1.3) (layers "*.Cu" "*.Mask") (net 1 "GND"))
@@ -665,124 +684,106 @@ def build_pcb():
     #                       - SW6 Pad1: (122.60, 70.56)
     #                     - All of them are connected by BOTH explicit thick `0.50 mm` GND tracks on **B.Cu** AND a full **B.Cu GND copper pour zone**!
 
-    # Emit ALL 7 Signal Routes (0 crossings, 100% verified!)
-    # GP0_LSHIFT (B.Cu)
+    # Emit ALL 7 Signal Routes (v2: 0 crossings, 0 cutout intrusion, 100% verified!)
+    # GP0_LSHIFT (U1 F.Cu SMD -> via outside RP2040-Zero -> B.Cu down clear of cutout -> SW1 Pad 2)
+    add_track("GP0_LSHIFT", "F.Cu", [u1_pin_coords["GP0"], (56.60, 22.39)], width=0.35)
+    add_via("GP0_LSHIFT", 56.60, 22.39)
     add_track("GP0_LSHIFT", "B.Cu", [
-        u1_pin_coords["GP0"],
-        (50.72, 21.59),
+        (56.60, 22.39),
+        (52.60, 22.39),
+        (52.60, 46.00),
+        (sw_pad_coords["SW1"][2][0], 47.68),
         sw_pad_coords["SW1"][2],
-    ])
+    ], width=0.35)
 
     # GP1_A (F.Cu -> via -> B.Cu)
     add_track("GP1_A", "F.Cu", [
         u1_pin_coords["GP1"],
-        (74.80, 24.13),
+        (74.80, 24.93),
         (74.80, 29.92),
-    ])
+    ], width=0.30)
     add_via("GP1_A", 74.80, 29.92)
-    add_track("GP1_A", "B.Cu", [(74.80, 29.92), sw_pad_coords["SW2"][2]])
+    add_track("GP1_A", "B.Cu", [(74.80, 29.92), sw_pad_coords["SW2"][2]], width=0.35)
 
-    # GP2_S (F.Cu -> via -> B.Cu)
+    # GP2_S (F.Cu -> via -> B.Cu) — vertical bus x = 59.05, 58.15, 57.25, 56.35 (0.60mm track-to-track, >=0.70mm to pads/holes!)
     add_track("GP2_S", "F.Cu", [
         u1_pin_coords["GP2"],
-        (58.40, 26.67),
-        (58.40, 39.40),
-        (93.80, 39.40),
-        (93.80, 29.92),
-    ])
-    add_via("GP2_S", 93.80, 29.92)
-    add_track("GP2_S", "B.Cu", [(93.80, 29.92), sw_pad_coords["SW3"][2]])
+        (59.05, 27.47),
+        (59.05, 39.60),
+        (93.85, 39.60),
+        (93.85, 29.92),
+    ], width=0.30)
+    add_via("GP2_S", 93.85, 29.92)
+    add_track("GP2_S", "B.Cu", [(93.85, 29.92), sw_pad_coords["SW3"][2]], width=0.35)
 
     # GP3_D (F.Cu -> via -> B.Cu)
     add_track("GP3_D", "F.Cu", [
         u1_pin_coords["GP3"],
-        (57.30, 29.21),
-        (57.30, 40.70),
-        (112.80, 40.70),
-        (112.80, 29.92),
-    ])
-    add_via("GP3_D", 112.80, 29.92)
-    add_track("GP3_D", "B.Cu", [(112.80, 29.92), sw_pad_coords["SW4"][2]])
+        (58.15, 30.01),
+        (58.15, 40.80),
+        (112.90, 40.80),
+        (112.90, 29.92),
+    ], width=0.30)
+    add_via("GP3_D", 112.90, 29.92)
+    add_track("GP3_D", "B.Cu", [(112.90, 29.92), sw_pad_coords["SW4"][2]], width=0.35)
 
     # GP4_F (F.Cu -> via -> B.Cu)
     add_track("GP4_F", "F.Cu", [
         u1_pin_coords["GP4"],
-        (56.20, 31.75),
-        (56.20, 42.00),
-        (131.80, 42.00),
-        (131.80, 29.92),
-    ])
-    add_via("GP4_F", 131.80, 29.92)
-    add_track("GP4_F", "B.Cu", [(131.80, 29.92), sw_pad_coords["SW5"][2]])
+        (57.25, 32.55),
+        (57.25, 42.00),
+        (131.95, 42.00),
+        (131.95, 29.92),
+    ], width=0.30)
+    add_via("GP4_F", 131.95, 29.92)
+    add_track("GP4_F", "B.Cu", [(131.95, 29.92), sw_pad_coords["SW5"][2]], width=0.35)
 
     # GP5_SPACE (F.Cu -> via -> B.Cu) — clears SW1.STAB top (45.54mm) by >2mm!
     add_track("GP5_SPACE", "F.Cu", [
         u1_pin_coords["GP5"],
-        (55.10, 34.29),
-        (55.10, 43.30),
-        (136.45, 43.30),
-        (136.45, 63.00),
-    ])
-    add_via("GP5_SPACE", 136.45, 63.00)
-    add_track("GP5_SPACE", "B.Cu", [(136.45, 63.00), sw_pad_coords["SW6"][2]])
+        (56.35, 35.09),
+        (56.35, 43.20),
+        (136.65, 43.20),
+        (136.65, 63.00),
+    ], width=0.30)
+    add_via("GP5_SPACE", 136.65, 63.00)
+    add_track("GP5_SPACE", "B.Cu", [(136.65, 63.00), sw_pad_coords["SW6"][2]], width=0.35)
 
-    # GP6_ESC (F.Cu) — clean route under U1 bottom to SW7 Pad2 (30.00, 35.25)
+    # GP6_ESC (F.Cu) — clean route around right & bottom of U1 cutout (x=52.20, y=44.45) to SW7 Pad2 (30.00, 35.25)
     add_track("GP6_ESC", "F.Cu", [
         u1_pin_coords["GP6"],
-        (48.00, 36.83),
-        (48.00, 43.80),
-        (33.50, 43.80),
+        (52.20, 37.63),
+        (52.20, 44.45),
+        (33.50, 44.45),
         (33.50, 35.25),
         sw_pad_coords["SW7"][2],
-    ])
+    ], width=0.30)
 
-    # Explicit GND Backbone Tracks (0.50 mm wide on B.Cu so even unfilled PCB has 100% GND connectivity!)
-    gnd_u1 = u1_pin_coords["GND"]  # (37.88, 24.13)
-    # Branch A: U1 GND (37.88, 24.13) -> LEFT to (34.00, 24.13) -> UP to (34.00, 20.90)? No, stay >= 0.8mm from top edge:
-    #   Go LEFT to (34.00, 24.13) -> DOWN-LEFT? Even cleaner: SW7 Pad 3 is at (30.00, 22.75), Pad 1 is at (25.00, 22.75)!
-    #   Going (37.88, 24.13) -> (34.00, 24.13) -> (34.00, 25.50) -> (25.00, 25.50) -> straight UP into SW7 Pad 1 (25.00, 22.75)!
-    #   Check clearance to SW7 Pad 3 (30.00, 22.75, r=1.15 -> bottom 23.90): y=25.50 clears it by 1.38 mm!!
-    add_track("GND", "B.Cu", [gnd_u1, (34.00, 24.13), (34.00, 25.50), (25.00, 25.50), sw_pad_coords["SW7"][1]], width=0.45)
+    # Explicit GND Backbone Tracks (U1 Pin 2 F.Cu -> via -> 0.50mm B.Cu backbone clear of cutout)
+    gnd_u1 = u1_pin_coords["GND"]  # (36.75, 24.93) on F.Cu
+    add_track("GND", "F.Cu", [gnd_u1, (34.20, 24.93)], width=0.45)
+    add_via("GND", 34.20, 24.93)
 
-    # Branch B: U1 GND (37.88, 24.13) -> RIGHT into open center under U1 (43.00, 24.13) -> DOWN to (43.00, 44.00) ->
-    #   splits cleanly to SW1 Pad 1 (36.87, 51.51) AND to the horizontal GND bus at y = 51.51 / y = 41.50!
-    #   Wait: check SW1 Left Stab small hole = (44.43-11.938=32.49, 47.065, r=1.525 -> right 34.02) and SW1 Pin1 NPTH = (40.62, 51.51, r=1.525 -> top 49.99, left 39.10).
-    #   So going (43.00, 44.00) -> (36.87, 44.00) -> DOWN straight to SW1 Pad 1 (36.87, 51.51) clears BOTH by > 2.2 mm!
-    add_track("GND", "B.Cu", [gnd_u1, (43.00, 24.13), (43.00, 44.00), (36.87, 44.00), sw_pad_coords["SW1"][1]], width=0.50)
+    # Branch A: GND via (34.20, 24.93) -> SW7 Pad 1 (25.00, 22.75) on B.Cu
+    add_track("GND", "B.Cu", [(34.20, 24.93), (34.20, 25.80), (25.00, 25.80), sw_pad_coords["SW7"][1]], width=0.45)
 
-    # Branch C: from (43.00, 44.00) -> DOWN to (43.00, 57.50)? No, GP0 is at x=50.72 on B.Cu from y=21.59..48.97!
-    #   So to cross x=50.72 on B.Cu without touching GP0, go DOWN BELOW SW1 (y=60.0? No, SW1 Center hole is 54.05, SW1 stabs are at y=62.30)!
-    #   OR simply drop ONE via at (43.00, 45.80) -> short hop on F.Cu? Wait: GP6_ESC is on F.Cu at y=43.80, GP2..GP5 are on F.Cu at x>=55.20!
-    #   Look at x = 43.00 .. 53.50, y = 48.00 .. 56.00 on F.Cu: COMPLETELY EMPTY!
-    #   Even better: on B.Cu, SW1 Pad 1 (36.87, 51.51) -> DOWN to (36.87, 67.50) (below SW1 stabs 62.3+2=64.3!) -> RIGHT all the way across y=67.50 on B.Cu to SW6 Space Pad 1 (122.60, 70.56)!
-    #   CHECK y=67.50 on B.Cu from x=36.87 to x=122.60:
-    #     - SW1 stabs bottom = 62.30+2.0 = 64.30 (3.2mm clear!)
-    #     - SW6 Left Stab small hole = (130.16-11.938=118.22, 73.10-6.985=66.12, r=1.525 -> bottom 67.64!) -> dip to y = 70.56 cleanly!
-    #     - Check y = 70.56 from x=36.87 to x=122.60:
-    #       - H3 M2 hole is (91.00, 82.00) (11.4mm clear!)
-    #       - SW6 Left Stab small hole (118.22, 66.12, bottom 67.64) -> 2.9mm clear!
-    #       - SW6 Left Stab big hole (118.22, 81.36, top 79.36) -> 8.8mm clear!
-    #       - Hits SW6 Space Pad 1 (122.60, 70.56) DEAD ON!!
-    add_track("GND", "B.Cu", [sw_pad_coords["SW1"][1], (36.87, 70.56), sw_pad_coords["SW6"][1]], width=0.50)
+    # Branch B: GND via (34.20, 24.93) -> straight down x=36.67 on B.Cu (2.78mm left of cutout!) -> SW1 Pad 1
+    sw1_p1 = sw_pad_coords["SW1"][1]
+    add_track("GND", "B.Cu", [(34.20, 24.93), (sw1_p1[0], 24.93), sw1_p1], width=0.50)
 
-    # Branch D: Connect SW2, SW3, SW4, SW5 Pad 1 (GND, all at y=32.46 on B.Cu) to the GND bus!
-    #   From (58.30, 70.56) on the bottom GND bus -> straight UP at x=58.30 on B.Cu?
-    #   Check x=58.30 on B.Cu from y=70.56 up to SW2 Pad1 (58.30, 32.46):
-    #     - SW1 Right Stab small hole = (56.37, 47.07, r=1.525 -> right 57.90)! Shift to x = 60.20 (2.3mm clear!) -> up to y=41.50 -> connects SW2, SW3, SW4, SW5 Pad 1 cleanly!
-    #   CHECK x = 60.20 on B.Cu from y=70.56 up to y=41.50:
-    #     - SW1 Right Stab big hole = (56.37, 62.31, r=2.0 -> right 58.37) -> 1.83mm clear!
-    #     - SW1 Right Stab small hole = (56.37, 47.07, r=1.525 -> right 57.90) -> 2.30mm clear!
-    #     - Nothing else on B.Cu anywhere near x=60.20!
-    #   Then horizontal GND rail at y = 41.50 on B.Cu (below ASDF switch holes which bottom out at 35+2=37.0!) feeding straight UP into each SW2..SW5 Pad 1!
-    #   Wait: check SW2..SW5 Pad 1 X coords vs their 5-pin left leg holes (-5.08, 0):
-    #     - Pad 1 is at cx - 7.56, y = 32.46!
-    #     - Left 5-pin leg is at cx - 5.08, y = 35.00 (Ø1.70 -> left edge = cx - 5.93)!
-    #     - So coming straight UP at x = cx - 7.56 from y=41.50 to y=32.46 clears the 5-pin leg by `1.63 mm` AND clears the adjacent switch's Pad 2 via (`cx_prev + 8.94`) by `2.5+ mm`!
-    add_track("GND", "B.Cu", [(60.20, 70.56), (60.20, 41.50), (58.30, 41.50), sw_pad_coords["SW2"][1]], width=0.50)
-    add_track("GND", "B.Cu", [(60.20, 41.50), (115.45, 41.50)], width=0.50)
-    add_track("GND", "B.Cu", [(77.35, 41.50), sw_pad_coords["SW3"][1]], width=0.50)
-    add_track("GND", "B.Cu", [(96.40, 41.50), sw_pad_coords["SW4"][1]], width=0.50)
-    add_track("GND", "B.Cu", [(115.45, 41.50), sw_pad_coords["SW5"][1]], width=0.50)
+    # Branch C: Bottom GND bus on B.Cu from SW1 Pad 1 to SW6 Space Pad 1
+    add_track("GND", "B.Cu", [sw1_p1, (sw1_p1[0], 70.56), sw_pad_coords["SW6"][1]], width=0.50)
+
+    # Branch D: Connect SW2, SW3, SW4, SW5 Pad 1 (GND, all at y=32.46 on B.Cu) to the bottom GND bus
+    sw2_p1 = sw_pad_coords["SW2"][1]
+    sw3_p1 = sw_pad_coords["SW3"][1]
+    sw4_p1 = sw_pad_coords["SW4"][1]
+    sw5_p1 = sw_pad_coords["SW5"][1]
+    add_track("GND", "B.Cu", [(60.20, 70.56), (60.20, 41.50), (sw2_p1[0], 41.50), sw2_p1], width=0.50)
+    add_track("GND", "B.Cu", [(60.20, 41.50), (sw5_p1[0], 41.50)], width=0.50)
+    add_track("GND", "B.Cu", [(sw3_p1[0], 41.50), sw3_p1], width=0.50)
+    add_track("GND", "B.Cu", [(sw4_p1[0], 41.50), sw4_p1], width=0.50)
+    add_track("GND", "B.Cu", [(sw5_p1[0], 41.50), sw5_p1], width=0.50)
 
     # Full B.Cu GND Copper Pour Zone (0.35mm clearance, thermal relief — fill with 'B' in KiCad or 'Shift+B' in EasyEDA Pro)
     out.append(f'''  (zone (net 1) (net_name "GND") (layer "B.Cu") (tstamp "{uid()}") (hatch edge 0.5)
@@ -831,6 +832,20 @@ def seg_seg_dist(a1, a2, b1, b2):
         seg_point_dist(b2[0], b2[1], a1[0], a1[1], a2[0], a2[1]),
     )
 
+def seg_aabb_dist(x1, y1, x2, y2, rx0, ry0, rx1, ry1):
+    # Exact distance between line segment (x1,y1)-(x2,y2) and axis-aligned rectangle [rx0,rx1] x [ry0,ry1]
+    def pt_in_box(x, y):
+        return rx0 <= x <= rx1 and ry0 <= y <= ry1
+    if pt_in_box(x1, y1) or pt_in_box(x2, y2):
+        return 0.0
+    edges = [
+        ((rx0, ry0), (rx1, ry0)),
+        ((rx1, ry0), (rx1, ry1)),
+        ((rx1, ry1), (rx0, ry1)),
+        ((rx0, ry1), (rx0, ry0)),
+    ]
+    return min(seg_seg_dist((x1, y1), (x2, y2), e0, e1) for e0, e1 in edges)
+
 def run_drc(pads, tracks, vias):
     errors = []
 
@@ -854,10 +869,15 @@ def run_drc(pads, tracks, vias):
                 continue
             if p["net"] == t["net"] and p["net"] != 0:
                 continue
-            # Conservative circle/box distance
-            d = seg_point_dist(p["x"], p["y"], t["x1"], t["y1"], t["x2"], t["y2"])
-            pr = 0.5 * max(p["w"], p["h"])
-            clr = d - 0.5 * t["w"] - pr
+            if p["kind"] == "smd":
+                d = seg_aabb_dist(t["x1"], t["y1"], t["x2"], t["y2"],
+                                  p["x"] - 0.5 * p["w"], p["y"] - 0.5 * p["h"],
+                                  p["x"] + 0.5 * p["w"], p["y"] + 0.5 * p["h"])
+                clr = d - 0.5 * t["w"]
+            else:
+                d = seg_point_dist(p["x"], p["y"], t["x1"], t["y1"], t["x2"], t["y2"])
+                pr = 0.5 * max(p["w"], p["h"])
+                clr = d - 0.5 * t["w"] - pr
             if clr < 0.20:
                 errors.append(f"TRACK-PAD ({t['layer']}): net {t['net']} vs {p['ref']}.{p['pad']}({p['kind']}) clr={clr:.3f}mm at ({p['x']},{p['y']})")
 
@@ -866,8 +886,13 @@ def run_drc(pads, tracks, vias):
         for p in pads:
             if p["net"] == v["net"] and p["net"] != 0:
                 continue
-            d = math.hypot(v["x"] - p["x"], v["y"] - p["y"])
-            clr = d - 0.5 * v["size"] - 0.5 * max(p["w"], p["h"])
+            if p["kind"] == "smd":
+                dx = max(0.0, abs(v["x"] - p["x"]) - 0.5 * p["w"])
+                dy = max(0.0, abs(v["y"] - p["y"]) - 0.5 * p["h"])
+                clr = math.hypot(dx, dy) - 0.5 * v["size"]
+            else:
+                d = math.hypot(v["x"] - p["x"], v["y"] - p["y"])
+                clr = d - 0.5 * v["size"] - 0.5 * max(p["w"], p["h"])
             if clr < 0.20:
                 errors.append(f"VIA-PAD: via net {v['net']} vs {p['ref']}.{p['pad']} clr={clr:.3f}mm")
         for t in tracks:
@@ -904,6 +929,25 @@ def run_drc(pads, tracks, vias):
         m = min(mx, my)
         if m < 0.50:
             errors.append(f"EDGE-PAD: {p['ref']}.{p['pad']} margin={m:.3f}mm at ({p['x']},{p['y']})")
+
+    # 5b. Internal U1 Cutout Edge Clearance check (tracks >= 0.35mm, pads/vias >= 0.50mm outside CUT_X0..X1, CUT_Y0..Y1)
+    for t in tracks:
+        d = seg_aabb_dist(t["x1"], t["y1"], t["x2"], t["y2"], CUT_X0, CUT_Y0, CUT_X1, CUT_Y1)
+        m = d - 0.5 * t["w"]
+        if m < 0.35:
+            errors.append(f"CUTOUT-TRACK ({t['layer']}): net {t['net']} margin={m:.3f}mm")
+    for p in pads:
+        dx = max(0.0, max(CUT_X0 - (p["x"] + 0.5 * p["w"]), (p["x"] - 0.5 * p["w"]) - CUT_X1))
+        dy = max(0.0, max(CUT_Y0 - (p["y"] + 0.5 * p["h"]), (p["y"] - 0.5 * p["h"]) - CUT_Y1))
+        m = math.hypot(dx, dy)
+        if m < 0.50:
+            errors.append(f"CUTOUT-PAD: {p['ref']}.{p['pad']} margin={m:.3f}mm")
+    for v in vias:
+        dx = max(0.0, max(CUT_X0 - v["x"], v["x"] - CUT_X1))
+        dy = max(0.0, max(CUT_Y0 - v["y"], v["y"] - CUT_Y1))
+        m = math.hypot(dx, dy) - 0.5 * v["size"]
+        if m < 0.50:
+            errors.append(f"CUTOUT-VIA: net {v['net']} margin={m:.3f}mm")
 
     # 6. Full Netlist Connectivity Check (Union-Find over all pads, tracks, vias for nets 1..8)
     for nid, nname in NETS:
@@ -976,10 +1020,12 @@ def write_verification_svg(pads, tracks, vias):
         svg.append(f'<rect x="{kx-7:.2f}" y="{ky-7:.2f}" width="14" height="14" fill="none" stroke="#cbd5e1" stroke-width="0.2" opacity="0.7"/>')
         svg.append(f'<text x="{kx:.2f}" y="{ky+5.5:.2f}" font-family="sans-serif" font-size="2.2" fill="#e2e8f0" text-anchor="middle">{ref} {label}</text>')
 
-    # RP2040-Zero & Esc outlines
+    # RP2040-Zero & Esc outlines + U1 milled cutout window
     ux, uy = to_kicad(RP_CAD[0], RP_CAD[1])
-    svg.append(f'<rect x="{ux-9:.2f}" y="{uy-11.75:.2f}" width="18" height="23.5" fill="rgba(30,64,120,0.35)" stroke="#60a5fa" stroke-width="0.25"/>')
-    svg.append(f'<text x="{ux:.2f}" y="{uy+0.8:.2f}" font-family="sans-serif" font-size="2.0" fill="#93c5fd" text-anchor="middle">RP2040-Zero</text>')
+    svg.append(f'<rect x="{CUT_X0:.2f}" y="{CUT_Y0:.2f}" width="{CUT_W:.2f}" height="{CUT_H:.2f}" rx="{CUT_R:.2f}" fill="#0d1117" stroke="#facc15" stroke-width="0.30"/>')
+    svg.append(f'<rect x="{ux-9:.2f}" y="{uy-12.55:.2f}" width="18" height="23.5" fill="rgba(30,64,120,0.22)" stroke="#60a5fa" stroke-width="0.25"/>')
+    svg.append(f'<text x="{ux:.2f}" y="{uy+0.8:.2f}" font-family="sans-serif" font-size="1.9" fill="#93c5fd" text-anchor="middle">RP2040-Zero</text>')
+    svg.append(f'<text x="{ux:.2f}" y="{uy+3.2:.2f}" font-family="sans-serif" font-size="1.5" fill="#facc15" text-anchor="middle">CUTOUT {CUT_W:.1f}x{CUT_H:.1f}</text>')
     ex, ey = to_kicad(ESC_CAD[0], ESC_CAD[1])
     svg.append(f'<rect x="{ex-6:.2f}" y="{ey-6:.2f}" width="12" height="12" fill="rgba(180,60,40,0.25)" stroke="#fb923c" stroke-width="0.25"/>')
     svg.append(f'<text x="{ex:.2f}" y="{ey+0.8:.2f}" font-family="sans-serif" font-size="2.0" fill="#fdba74" text-anchor="middle">Esc</text>')
@@ -996,7 +1042,10 @@ def write_verification_svg(pads, tracks, vias):
         if p["kind"] == "npth":
             svg.append(f'<circle cx="{p["x"]:.3f}" cy="{p["y"]:.3f}" r="{p["drill"]/2:.3f}" fill="#05070a" stroke="#64748b" stroke-width="0.15"/>')
         elif p["kind"] == "smd":
-            svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" fill="#3b82f6" stroke="#bfdbfe" stroke-width="0.15"/>')
+            if "F.Cu" in p["layers"]:
+                svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" rx="0.25" fill="#f59e0b" stroke="#fef08a" stroke-width="0.12"/>')
+            else:
+                svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" fill="#3b82f6" stroke="#bfdbfe" stroke-width="0.15"/>')
         else:  # tht
             svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" rx="0.6" fill="#eab308" stroke="#fef08a" stroke-width="0.12"/>')
             svg.append(f'<circle cx="{p["x"]:.3f}" cy="{p["y"]:.3f}" r="{p["drill"]/2:.3f}" fill="#0d1117"/>')
@@ -1007,7 +1056,7 @@ def write_verification_svg(pads, tracks, vias):
         svg.append(f'<circle cx="{v["x"]:.3f}" cy="{v["y"]:.3f}" r="{v["drill"]/2:.3f}" fill="#0d1117"/>')
 
     # Legend
-    svg.append(f'<text x="{BX0:.2f}" y="{BY1+5.2:.2f}" font-family="sans-serif" font-size="2.6" fill="#e2e8f0">In Falsus 6K+Esc PCB (139.5 x 66.0 mm) | Red = F.Cu Signal | Blue = B.Cu Signal | Cyan = B.Cu GND | Gold = THT/Via</text>')
+    svg.append(f'<text x="{BX0:.2f}" y="{BY1+5.2:.2f}" font-family="sans-serif" font-size="2.4" fill="#e2e8f0">In Falsus 6K+Esc v2.0 PCB (139.5 x 66.0 mm) | Red = F.Cu | Blue = B.Cu | Cyan = GND | Amber = F.Cu SMD | Yellow = Edge.Cuts</text>')
     svg.append('</svg>')
 
     svg_path = os.path.join(OUT_ROOT, "pcb_verification.svg")
