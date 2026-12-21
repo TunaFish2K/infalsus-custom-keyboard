@@ -147,6 +147,51 @@ def _cut_foot_recesses(body, feet_coords):
     return body
 
 
+def _d_shape_cs(x0, x_arc_c, y0, y1, segs=24):
+    """2D CrossSection of a right-rounded D-shape: flat left edge x0, semicircular right cap centered at x_arc_c."""
+    r = 0.5 * (y1 - y0)
+    yc = 0.5 * (y0 + y1)
+    rect = m3d.CrossSection.square([x_arc_c - x0, y1 - y0]).translate([x0, y0])
+    circ = m3d.CrossSection.circle(r, segs).translate([x_arc_c, yc])
+    return rect + circ
+
+
+def _engraved_glyph(char, cx, cy, z0, z1):
+    """
+    Crisp FDM-optimized geometric sans-serif recessed glyph ('B' or 'R') in assembly coords (+X right, +Y up).
+    Height = 4.00mm, Width = 2.90mm, uniform stroke = 0.65mm (>=1.6x 0.4mm nozzle), internal counters >= 1.025mm!
+    """
+    if char == "B":
+        # Upper bowl (slightly narrower for optical balance) & lower bowl (full width), both 0.65mm uniform stroke
+        top_outer = _d_shape_cs(-1.45, 0.1875, -0.325, 2.00)
+        top_inner = _d_shape_cs(-0.80, 0.1875,  0.325, 1.35)
+        bot_outer = _d_shape_cs(-1.45, 0.2875, -2.00,  0.325)
+        bot_inner = _d_shape_cs(-0.80, 0.2875, -1.35, -0.325)
+        cs = (top_outer - top_inner) + (bot_outer - bot_inner)
+    elif char == "R":
+        stem = m3d.CrossSection.square([0.65, 4.00]).translate([-1.45, -2.00])
+        bowl_outer = _d_shape_cs(-1.45, 0.2875, -0.325, 2.00)
+        bowl_inner = _d_shape_cs(-0.80, 0.2875,  0.325, 1.35)
+        # Flat-footed diagonal leg (0.65mm perpendicular thickness, bottom flush at y = -2.00)
+        leg_pts = [(-0.22, -0.10), (0.50, -0.10), (1.45, -2.00), (0.72, -2.00)]
+        # Ensure CCW winding
+        leg = m3d.CrossSection([list(reversed(leg_pts))])
+        cs = stem + (bowl_outer - bowl_inner) + leg
+    else:
+        raise ValueError(f"Unsupported glyph: {char}")
+    return m3d.Manifold.extrude(cs.translate([cx, cy]), z1 - z0).translate([0.0, 0.0, z0])
+
+
+def _cut_boot_reset_features(top):
+    """Cut dual Ø3.4mm BOOT & RESET pinholes + 0.40mm (2-layer) recessed 'B' & 'R' labels cleanly above each hole."""
+    for label, (bx, by) in (("B", BOOT_POS), ("R", RESET_POS)):
+        pin_hole = cyl(bx, by, Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.70, 1.70, segs=32)
+        pin_ch = cyl(bx, by, Z_TOP - 0.50, Z_TOP + 0.2, 1.70, 2.40, segs=32)
+        glyph = _engraved_glyph(label, bx, by + 5.60, Z_TOP - 0.40, Z_TOP + 0.20)  # y = +1.80 .. +5.80 (1.40mm above chamfer!)
+        top = top - pin_hole - pin_ch - glyph
+    return top
+
+
 # ===================== 2D POLYGON & 3D SOLID HELPERS =====================
 def rounded_rect_pts(x0, y0, x1, y1, r, segs=12):
     """CCW 2D rounded rectangle polygon."""
@@ -635,11 +680,8 @@ def generate_top_cover():
     esc_funnel = cyl(ESC_POS[0], ESC_POS[1], 15.20, Z_TOP + 0.20, 5.20, 7.70, segs=48)
     top = top - esc_bore - esc_funnel
 
-    # ---- DUAL CIRCULAR BOOT & RESET PINHOLES (Ø3.4mm + 0.5mm 45-deg top chamfer) ----
-    for bx, by in (BOOT_POS, RESET_POS):
-        pin_hole = cyl(bx, by, Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.70, 1.70, segs=32)
-        pin_ch = cyl(bx, by, Z_TOP - 0.50, Z_TOP + 0.2, 1.70, 2.40, segs=32)
-        top = top - pin_hole - pin_ch
+    # ---- DUAL CIRCULAR BOOT & RESET PINHOLES + RECESSED 'B' & 'R' LABELS (0-SUPPORT!) ----
+    top = _cut_boot_reset_features(top)
 
     # ---- REAR USB-C RECESSED PORT BAY (cuts outer 2.3mm back bezel cleanly -> 0 supports, fits thick plugs!) ----
     # Note: top deck STILL covers Y = 15.0..17.70 directly over the RP2040-Zero!
@@ -914,11 +956,8 @@ def generate_top_cover_palmrest():
     esc_funnel = cyl(ESC_POS[0], ESC_POS[1], 15.20, Z_TOP + 0.20, 5.20, 7.70, segs=48)
     top = top - esc_bore - esc_funnel
 
-    # 6. Dual Circular BOOT & RESET Pinholes (Ø3.4mm + 0.5mm 45-deg top chamfer)
-    for bx, by in (BOOT_POS, RESET_POS):
-        pin_hole = cyl(bx, by, Z_DECK_BOT - 0.5, Z_TOP + 0.2, 1.70, 1.70, segs=32)
-        pin_ch = cyl(bx, by, Z_TOP - 0.50, Z_TOP + 0.2, 1.70, 2.40, segs=32)
-        top = top - pin_hole - pin_ch
+    # 6. Dual Circular BOOT & RESET Pinholes + Recessed 'B' & 'R' Labels (0-support!)
+    top = _cut_boot_reset_features(top)
 
     # 7. Rear USB-C Recessed Port Bay + Matching Left/Right/Front-Center Pry Grooves
     top = top - box(USBC_X0, in_y1, Z_SPLIT - 0.5, USBC_X1, OUT_Y1 + 1.0, Z_TOP + 0.5)
