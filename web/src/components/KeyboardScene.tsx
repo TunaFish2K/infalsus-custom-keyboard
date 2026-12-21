@@ -7,6 +7,7 @@ import type {
   AssemblyRailId,
   ColorConfig,
   Edition,
+  KeycapMaterial,
   PartId,
   SolderRailId,
 } from '../types';
@@ -187,12 +188,49 @@ function MxSwitchMesh({ position, stemColor }: { position: [number, number, numb
   return <primitive object={sc} position={position} />;
 }
 
-/** Real Sculpted Keycap */
-function KeycapMesh({ url, position, color }: { url: string; position: [number, number, number]; color: string }) {
-  const sc = useRecoloredScene(url, {
-    '*': { color, roughness: 0.44, metalness: 0.03 },
-  });
-  return <primitive object={sc} position={position} />;
+/** Real Sculpted Keycap (supports opaque PBT, Frosted PC translucent, and Crystal Clear PC!) */
+function KeycapMesh({
+  url,
+  position,
+  color,
+  materialMode,
+}: {
+  url: string;
+  position: [number, number, number];
+  color: string;
+  materialMode: KeycapMaterial;
+}) {
+  const { scene } = useGLTF(url);
+  const cloned = useMemo(() => scene.clone(true), [scene]);
+
+  useEffect(() => {
+    const isClear = materialMode === 'clear';
+    const isFrosted = materialMode === 'frosted';
+    const isTrans = isClear || isFrosted;
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(color),
+      roughness: isClear ? 0.08 : isFrosted ? 0.34 : 0.44,
+      metalness: 0.02,
+      clearcoat: isClear ? 1.0 : isFrosted ? 0.35 : 0.0,
+      clearcoatRoughness: isClear ? 0.06 : 0.25,
+      reflectivity: isClear ? 0.95 : 0.5,
+      transparent: isTrans,
+      opacity: isClear ? 0.34 : isFrosted ? 0.58 : 1.0,
+      depthWrite: !isTrans,
+    });
+    cloned.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        m.castShadow = !isTrans;
+        m.receiveShadow = true;
+        m.renderOrder = isTrans ? 4 : 0;
+        m.material = mat;
+      }
+    });
+    return () => mat.dispose();
+  }, [cloned, color, materialMode]);
+
+  return <primitive object={cloned} position={position} />;
 }
 
 /** Real M2x6 washer screw */
@@ -647,7 +685,15 @@ function FullKeyboardAssembly({
                 : k.role === 'mod'
                   ? colors.keycapMod
                   : colors.keycapAlpha;
-            return <KeycapMesh key={`cap_${k.name}`} url={k.model} position={[k.cx, k.cy, 19.3]} color={capColor} />;
+            return (
+              <KeycapMesh
+                key={`cap_${k.name}`}
+                url={k.model}
+                position={[k.cx, k.cy, 19.3]}
+                color={capColor}
+                materialMode={colors.keycapMaterial}
+              />
+            );
           })}
         </RailDraggable>
       </group>
@@ -820,7 +866,19 @@ function PartInspectorStage({
           std.transparent = true;
           std.opacity = 0.68;
         } else if (partId === 'keycaps') {
-          std.color.set(colors.keycapSpace);
+          const isClear = colors.keycapMaterial === 'clear';
+          const isFrosted = colors.keycapMaterial === 'frosted';
+          const isTrans = isClear || isFrosted;
+          m.material = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(colors.keycapSpace),
+            roughness: isClear ? 0.08 : isFrosted ? 0.34 : 0.44,
+            metalness: 0.02,
+            clearcoat: isClear ? 1.0 : isFrosted ? 0.35 : 0.0,
+            clearcoatRoughness: isClear ? 0.06 : 0.25,
+            transparent: isTrans,
+            opacity: isClear ? 0.38 : isFrosted ? 0.60 : 1.0,
+            depthWrite: !isTrans,
+          });
         }
       }
     });

@@ -1,6 +1,7 @@
 export type AppMode = 'studio' | 'assembly' | 'solder' | 'inspect';
 export type Edition = 'palmrest' | 'compact';
 export type FinishStyle = 'matte' | 'cf' | 'satin';
+export type KeycapMaterial = 'pbt' | 'frosted' | 'clear';
 
 export type AssemblyRailId =
   | 'keycaps'
@@ -43,6 +44,7 @@ export interface ColorConfig {
   engraveInfill: string;
   engraveUseAms: boolean;
   finish: FinishStyle;
+  keycapMaterial: KeycapMaterial;
 }
 
 export interface EngraveConfig {

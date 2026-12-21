@@ -17,6 +17,7 @@ import type {
   Edition,
   EngraveConfig,
   FinishStyle,
+  KeycapMaterial,
   PartId,
   SolderRailId,
 } from '../types';
@@ -177,6 +178,32 @@ export function Sidebar({
                 <ColorRow label="ASDF 字母键帽" value={colors.keycapAlpha} onChange={(v) => onColorsChange({ keycapAlpha: v })} />
                 <ColorRow label="2.25u LShift" value={colors.keycapMod} onChange={(v) => onColorsChange({ keycapMod: v })} />
                 <ColorRow label="2.75u 凸面空格" value={colors.keycapSpace} onChange={(v) => onColorsChange({ keycapSpace: v })} />
+              </div>
+
+              {/* Keycap Material (Opaque PBT / Frosted PC / Crystal Clear PC) */}
+              <div className="pt-1 space-y-1.5">
+                <span className="text-[11px] text-zinc-400">键帽材质（支持透明 PC 透轴心）</span>
+                <div className="grid grid-cols-3 gap-1.5 text-xs">
+                  {(
+                    [
+                      ['pbt', 'PBT 实色'],
+                      ['frosted', 'PC 雾透'],
+                      ['clear', '高透水晶'],
+                    ] as [KeycapMaterial, string][]
+                  ).map(([id, lbl]) => (
+                    <button
+                      key={id}
+                      onClick={() => onColorsChange({ keycapMaterial: id })}
+                      className={`rounded-lg border py-1.5 transition-colors ${
+                        colors.keycapMaterial === id
+                          ? 'border-zinc-200 bg-zinc-100 text-zinc-950 font-medium'
+                          : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Shell Finish */}

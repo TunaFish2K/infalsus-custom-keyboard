@@ -59,6 +59,8 @@ function loadInitialColorsFromHash(): { edition: Edition; colors: ColorConfig; e
     }
     const fin = params.get('finish');
     if (fin === 'matte' || fin === 'cf' || fin === 'satin') colors.finish = fin;
+    const km = params.get('km');
+    if (km === 'pbt' || km === 'frosted' || km === 'clear') colors.keycapMaterial = km;
     if (params.get('ams') === '1') colors.engraveUseAms = true;
     const engraveText = params.get('txt') || '';
     return { edition: ed, colors, engraveText };
@@ -208,6 +210,7 @@ export function App() {
     params.set('keycapSpace', colors.keycapSpace);
     params.set('engraveInfill', colors.engraveInfill);
     params.set('finish', colors.finish);
+    params.set('km', colors.keycapMaterial);
     if (colors.engraveUseAms) params.set('ams', '1');
     if (engrave.text.trim()) params.set('txt', engrave.text.trim());
     const shareUrl = `${window.location.origin}${window.location.pathname}#${params.toString()}`;

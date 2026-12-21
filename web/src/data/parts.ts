@@ -199,6 +199,7 @@ export const DEFAULT_COLORS: ColorConfig = {
   engraveInfill: '#38bdf8',
   engraveUseAms: false,
   finish: 'matte',
+  keycapMaterial: 'pbt',
 };
 
 export interface ColorPreset {
@@ -214,7 +215,16 @@ export const COLOR_PRESETS: ColorPreset[] = [
     colors: {
       topCover: '#2d323b', bottomCase: '#1f232a', plate: '#e2e8f0',
       pcbMask: '#166534', keycapAlpha: '#e8ecf2', keycapMod: '#364152', keycapSpace: '#2563eb',
-      engraveInfill: '#38bdf8', finish: 'matte',
+      engraveInfill: '#38bdf8', finish: 'matte', keycapMaterial: 'pbt',
+    },
+  },
+  {
+    name: '黑透水晶 PC',
+    swatch: ['#181a1f', '#64748b', '#38bdf8'],
+    colors: {
+      topCover: '#1b1e24', bottomCase: '#121418', plate: '#cbd5e1',
+      pcbMask: '#181a1f', switchStem: '#ef4444', keycapAlpha: '#94a3b8', keycapMod: '#334155', keycapSpace: '#38bdf8',
+      engraveInfill: '#38bdf8', finish: 'cf', keycapMaterial: 'clear',
     },
   },
   {
@@ -223,7 +233,7 @@ export const COLOR_PRESETS: ColorPreset[] = [
     colors: {
       topCover: '#f1ede4', bottomCase: '#d6cfc2', plate: '#27272a',
       pcbMask: '#18181b', keycapAlpha: '#faf8f5', keycapMod: '#c4bdb0', keycapSpace: '#e05a3a',
-      engraveInfill: '#e05a3a', finish: 'matte',
+      engraveInfill: '#e05a3a', finish: 'matte', keycapMaterial: 'pbt',
     },
   },
   {
@@ -232,16 +242,16 @@ export const COLOR_PRESETS: ColorPreset[] = [
     colors: {
       topCover: '#181a1f', bottomCase: '#111317', plate: '#f59e0b',
       pcbMask: '#18181b', keycapAlpha: '#262930', keycapMod: '#1a1d22', keycapSpace: '#f59e0b',
-      engraveInfill: '#f59e0b', finish: 'cf',
+      engraveInfill: '#f59e0b', finish: 'cf', keycapMaterial: 'pbt',
     },
   },
   {
-    name: '深海蓝金',
-    swatch: ['#1e3a5f', '#f4f6fa', '#fbbf24'],
+    name: '雾透冰川蓝',
+    swatch: ['#1e3a5f', '#e0f2fe', '#38bdf8'],
     colors: {
       topCover: '#1e3a5f', bottomCase: '#13243b', plate: '#e2e8f0',
-      pcbMask: '#1e3a8a', keycapAlpha: '#f4f6fa', keycapMod: '#2b4c7e', keycapSpace: '#f59e0b',
-      engraveInfill: '#fbbf24', finish: 'satin',
+      pcbMask: '#1e3a8a', keycapAlpha: '#e0f2fe', keycapMod: '#7dd3fc', keycapSpace: '#0284c7',
+      engraveInfill: '#7dd3fc', finish: 'satin', keycapMaterial: 'frosted',
     },
   },
   {
@@ -250,7 +260,7 @@ export const COLOR_PRESETS: ColorPreset[] = [
     colors: {
       topCover: '#4c2882', bottomCase: '#24143d', plate: '#84cc16',
       pcbMask: '#581c87', keycapAlpha: '#3b2063', keycapMod: '#1f1630', keycapSpace: '#84cc16',
-      engraveInfill: '#84cc16', finish: 'matte',
+      engraveInfill: '#84cc16', finish: 'matte', keycapMaterial: 'pbt',
     },
   },
 ];
