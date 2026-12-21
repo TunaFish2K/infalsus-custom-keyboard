@@ -393,9 +393,9 @@ def build_pcb():
     add_arc_corner(BX0 + BR, BY1 - BR, math.pi/2, math.pi)
     add_arc_corner(BX0 + BR, BY0 + BR, math.pi, 3*math.pi/2)
 
-    # Board Silkscreen Title & Markers
-    out.append(f'  (gr_text "In Falsus 6K+Esc v2.0" (at {BX0+34:.2f} {BY1-5.0:.2f}) (layer "F.SilkS") (effects (font (size 1.6 1.6) (thickness 0.3))) (tstamp "{uid()}"))')
-    out.append(f'  (gr_text "In Falsus 6K+Esc v2.0 | RP2040-Zero Direct Pin" (at {BX0+68:.2f} {BY1-5.0:.2f}) (layer "B.SilkS") (effects (font (size 1.4 1.4) (thickness 0.25)) (justify mirror)) (tstamp "{uid()}"))')
+    # Board Silkscreen Title & Markers (centered in clear span X=30..88.5 between bottom-left & bottom-mid M2 holes)
+    out.append(f'  (gr_text "TunaFish2K/infalsus-custom-keyboard" (at {BX0+39.25:.2f} {BY1-5.0:.2f}) (layer "F.SilkS") (effects (font (size 1.3 1.3) (thickness 0.22))) (tstamp "{uid()}"))')
+    out.append(f'  (gr_text "TunaFish2K/infalsus-custom-keyboard (v2.0)" (at {BX0+39.25:.2f} {BY1-5.0:.2f}) (layer "B.SilkS") (effects (font (size 1.2 1.2) (thickness 0.20)) (justify mirror)) (tstamp "{uid()}"))')
     out.append(f'  (gr_text "USB-C ^" (at {OX+22.50:.2f} {BY0+1.45:.2f}) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.18))) (tstamp "{uid()}"))')
 
     def fp_rect_lines(x0, y0, x1, y1, layer="F.SilkS", w=0.15):
