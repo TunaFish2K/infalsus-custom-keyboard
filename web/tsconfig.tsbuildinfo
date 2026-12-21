@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/env.d.ts","./src/main.tsx","./src/types.ts","./src/components/BottomTrackBar.tsx","./src/components/KeyboardScene.tsx","./src/components/Sidebar.tsx","./src/components/TopBar.tsx","./src/data/parts.ts","./src/lib/engraver.ts"],"version":"5.7.3"}

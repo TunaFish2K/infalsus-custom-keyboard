@@ -17,6 +17,11 @@ build/
 *.bin
 *.svg
 
+# ===================== Web 3D Studio =====================
+web/node_modules/
+web/dist/
+!web/public/stl/*.stl
+
 # ===================== Python / uv / OS =====================
 __pycache__/
 *.py[cod]

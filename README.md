@@ -9,7 +9,8 @@
   <img src="docs/images/assembly_palm_exploded.png" alt="7 层全爆炸组装图" width="49%" />
 </p>
 
-* **3D 交互式组装说明书**（离线浏览器打开，支持 7 步动画 / 全爆炸图 / 半透透视 / 双版本切换）：[`docs/preview/assembly_3d.html`](docs/preview/assembly_3d.html)
+* **交互式 3D 客制化与拆解教学工坊（React + Three.js + Manifold WASM）**：[`web/`](web/)（支持全部真实 3D 模型、模块独立调色、掌托右下角中英文实时 3D 布尔雕刻与直接导出水密 STL、3D 约束轨道自由拖拽拆装、PCB 正反面焊接教学、11 件零件 360° 独立图鉴，已配置 GitHub Pages 自动部署）
+* **离线单文件 3D 装配预览**：[`docs/preview/assembly_3d.html`](docs/preview/assembly_3d.html)
 * **紧凑无掌托 3 件套外观**：[`docs/images/assembly_compact_complete.png`](docs/images/assembly_compact_complete.png) | **立创 EDA 实机 DRC 0 报错截图**：[`docs/images/lceda_drc_pass.png`](docs/images/lceda_drc_pass.png)
 
 ---

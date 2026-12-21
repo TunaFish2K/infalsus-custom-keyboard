@@ -22,6 +22,7 @@ Run via:
   uv run --with manifold3d --with numpy python3 cad/generate_cad.py
 """
 
+import argparse
 import math
 import os
 import struct
@@ -190,6 +191,147 @@ def _cut_boot_reset_features(top):
         glyph = _engraved_glyph(label, bx, by + 5.60, Z_TOP - 0.40, Z_TOP + 0.20)  # y = +1.80 .. +5.80 (1.40mm above chamfer!)
         top = top - pin_hole - pin_ch - glyph
     return top
+
+
+def _load_engrave_font(font_path=None):
+    """Load a bold TTF/OTF/TTC font (defaults to system Noto Sans CJK SC Bold for full Chinese + Latin support)."""
+    from fontTools.ttLib import TTCollection, TTFont
+    candidates = [font_path] if font_path else [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    for fp in candidates:
+        if not fp or not os.path.isfile(fp):
+            continue
+        if fp.lower().endswith(".ttc"):
+            ttc = TTCollection(fp)
+            for f in ttc.fonts:
+                nm = f["name"].getDebugName(4) or ""
+                if "SC" in nm or "Zen Hei" in nm:
+                    return f
+            return ttc.fonts[0]
+        return TTFont(fp)
+    raise FileNotFoundError("No bold TTF/OTF/TTC font found; pass --engrave-font /path/to/font.ttf")
+
+
+def _text_to_cross_section(text, cap_height_mm, font_path=None, curve_steps=8):
+    """Convert any UTF-8 string (Chinese + English + digits) into a clean 2D manifold3d.CrossSection."""
+    from fontTools.pens.recordingPen import RecordingPen
+    font = _load_engrave_font(font_path)
+    upm = float(font["head"].unitsPerEm)
+    cmap = font.getBestCmap()
+    gset = font.getGlyphSet()
+    hmtx = font["hmtx"].metrics
+    scale = cap_height_mm / (upm * 0.72)
+
+    def eval_quad(p0, p1, p2, n):
+        pts = []
+        for i in range(1, n + 1):
+            t = i / n
+            u = 1.0 - t
+            pts.append((u*u*p0[0] + 2*u*t*p1[0] + t*t*p2[0], u*u*p0[1] + 2*u*t*p1[1] + t*t*p2[1]))
+        return pts
+
+    def eval_cubic(p0, p1, p2, p3, n):
+        pts = []
+        for i in range(1, n + 1):
+            t = i / n
+            u = 1.0 - t
+            pts.append((
+                u**3*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t**3*p3[0],
+                u**3*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t**3*p3[1],
+            ))
+        return pts
+
+    cs_all = None
+    pen_x = 0.0
+    for ch in text:
+        gname = cmap.get(ord(ch))
+        if not gname:
+            pen_x += upm * 0.45 * scale
+            continue
+        adv = hmtx.get(gname, (upm * 0.5, 0))[0]
+        rec = RecordingPen()
+        gset[gname].draw(rec)
+        contours = []
+        cur = []
+        pt = (0.0, 0.0)
+        start_pt = (0.0, 0.0)
+        for op, args in rec.value:
+            if op == "moveTo":
+                if len(cur) >= 3:
+                    contours.append(cur)
+                pt = args[0]
+                start_pt = pt
+                cur = [(pen_x + pt[0] * scale, pt[1] * scale)]
+            elif op == "lineTo":
+                pt = args[0]
+                cur.append((pen_x + pt[0] * scale, pt[1] * scale))
+            elif op == "qCurveTo":
+                pts_q = list(args)
+                if pts_q[-1] is None:
+                    pts_q[-1] = start_pt
+                for i in range(len(pts_q) - 1):
+                    c1 = pts_q[i]
+                    c2 = pts_q[i + 1] if i == len(pts_q) - 2 else (
+                        0.5 * (pts_q[i][0] + pts_q[i + 1][0]),
+                        0.5 * (pts_q[i][1] + pts_q[i + 1][1]),
+                    )
+                    for qx, qy in eval_quad(pt, c1, c2, curve_steps):
+                        cur.append((pen_x + qx * scale, qy * scale))
+                    pt = c2
+            elif op == "curveTo":
+                for cx, cy in eval_cubic(pt, args[0], args[1], args[2], curve_steps):
+                    cur.append((pen_x + cx * scale, cy * scale))
+                pt = args[2]
+            elif op in ("closePath", "endPath"):
+                if len(cur) >= 3:
+                    contours.append(cur)
+                cur = []
+        if len(cur) >= 3:
+            contours.append(cur)
+        if contours:
+            # Normalize winding: manifold3d uses Positive rule (CCW = solid, CW = hole).
+            # OpenType CFF is already CCW outer; TrueType is CW outer -> flip if largest contour has negative area!
+            def _signed_area(poly):
+                return 0.5 * sum(poly[i][0]*poly[(i+1)%len(poly)][1] - poly[(i+1)%len(poly)][0]*poly[i][1] for i in range(len(poly)))
+            largest = max(contours, key=lambda p: abs(_signed_area(p)))
+            if _signed_area(largest) < 0:
+                contours = [list(reversed(p)) for p in contours]
+            g_cs = m3d.CrossSection(contours)
+            cs_all = g_cs if cs_all is None else (cs_all + g_cs)
+        pen_x += adv * scale
+    return cs_all
+
+
+def build_palm_engrave_solid(text, size_mm=None, depth_mm=0.40, font_path=None):
+    """
+    Build recessed name-engraving cutter on the palm-rest top cover bottom-right flat zone
+    (right-aligned at X=132.50, bottom at Y=-105.50, auto-fit within max width 122mm, 0-support!).
+    """
+    text = (text or "").strip()
+    if not text:
+        return None
+    has_cjk = any(ord(c) > 0x2E80 for c in text)
+    if size_mm is None:
+        size_mm = 9.0 if has_cjk else 6.5
+    cs = _text_to_cross_section(text, size_mm, font_path=font_path)
+    if cs is None or cs.is_empty():
+        return None
+    x0, y0, x1, y1 = cs.bounds()
+    w, h = x1 - x0, y1 - y0
+    max_w = 122.0
+    if w > max_w:
+        s = max_w / w
+        cs = cs.scale([s, s])
+        x0, y0, x1, y1 = cs.bounds()
+        w, h = x1 - x0, y1 - y0
+    tx = 132.50 - x1
+    ty = -105.50 - y0
+    cs = cs.translate([tx, ty])
+    z0 = Z_TOP - depth_mm
+    return m3d.Manifold.extrude(cs, Z_TOP + 0.20 - z0).translate([0.0, 0.0, z0])
 
 
 # ===================== 2D POLYGON & 3D SOLID HELPERS =====================
@@ -833,7 +975,7 @@ def generate_bottom_palmrest():
     )
 
 
-def generate_top_cover_palmrest():
+def generate_top_cover_palmrest(engrave_text="", engrave_size=None, engrave_depth=0.40, engrave_font=None, out_path=None):
     """
     Monolithic Seamless 0-deg Flush Top Cover (`top_cover_palmrest.stl`), pre-flipped FLAT FACE-DOWN on PEI bed!
       - 148.50 x 135.00 mm SINGLE ZERO-SEAM top surface from keyboard rear to palm rest front bevel!
@@ -841,6 +983,7 @@ def generate_top_cover_palmrest():
         upward-opening hollowed counterweight ceiling @ Z_print=2.40mm, 6x 40-deg cantilever clips!)
       - Integrated 2.2mm stiffening & coin-sealing cross-rib directly above bottom bulkhead (0.30mm gap -> zero coin escape!)
       - Integrated OD Ø13.6 / ID Ø10.4 Esc inner bezel sleeve (hides green PCB, 0 supports!)
+      - Optional 0.40mm recessed custom name engraving (Chinese + English + digits) on palm-rest bottom-right corner
     """
     in_x0 = OUT_X0 + WALL_OUT         # -5.20
     in_x1 = OUT_X1 - WALL_OUT         # 138.70
@@ -975,6 +1118,13 @@ def generate_top_cover_palmrest():
     ], segs=4)
     top = top - pry_l - pry_r - pry_f
 
+    # 7b. Optional Custom Name Engraving on Palm-Rest Bottom-Right Flat Zone (0-support upside-down!)
+    if engrave_text and engrave_text.strip():
+        engr = build_palm_engrave_solid(engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font)
+        if engr is not None:
+            top = top - engr
+            print(f"  Applied palm-rest bottom-right engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
+
     # 8. Pre-flip 180 deg around X axis so seamless top surface (Z=17.50) sits flat at Z_print=0.0 on PEI bed!
     # Inverse in 3D viewer: y_world = 2*Y_MID - y_stl (Y_MID = -47.50 -> -95.00 - y_stl), z_world = 17.50 - z_stl
     y_mid = 0.5 * (PALM_Y0 + OUT_Y1)  # -47.50
@@ -987,16 +1137,39 @@ def generate_top_cover_palmrest():
 
     return export_manifold_stl(
         top_print,
-        os.path.join(OUT_DIR, "top_cover_palmrest.stl"),
+        out_path or os.path.join(OUT_DIR, "top_cover_palmrest.stl"),
         "In Falsus 6K+Esc v2 Monolithic Seamless Palm-Rest Top Cover (0-Support)",
     )
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Generate v2 CNC-Style Flush 0-Support Enclosure STLs")
+    ap.add_argument("--engrave", default="", help="Optional custom name/text engraved on palm-rest bottom-right (supports Chinese + Latin)")
+    ap.add_argument("--engrave-size", type=float, default=None, help="Cap height in mm (default: 9.0mm CJK / 6.5mm Latin)")
+    ap.add_argument("--engrave-depth", type=float, default=0.40, help="Recess depth in mm (default: 0.40mm = 2 layers)")
+    ap.add_argument("--engrave-font", default=None, help="Optional path to custom bold TTF/OTF/TTC font")
+    ap.add_argument("--only-palm-top", action="store_true", help="Only regenerate top_cover_palmrest.stl (fast custom engraving mode)")
+    ap.add_argument("--out", default=None, help="Custom output path when using --only-palm-top")
+    args = ap.parse_args()
+
     print("=== Generating v2 CNC-Style Flush 0-Support Enclosure STLs (manifold3d) ===")
-    generate_bottom_case()
-    generate_plate_stl()
-    generate_top_cover()
-    generate_bottom_palmrest()
-    generate_top_cover_palmrest()
+    if args.only_palm_top:
+        generate_top_cover_palmrest(
+            engrave_text=args.engrave,
+            engrave_size=args.engrave_size,
+            engrave_depth=args.engrave_depth,
+            engrave_font=args.engrave_font,
+            out_path=args.out,
+        )
+    else:
+        generate_bottom_case()
+        generate_plate_stl()
+        generate_top_cover()
+        generate_bottom_palmrest()
+        generate_top_cover_palmrest(
+            engrave_text=args.engrave,
+            engrave_size=args.engrave_size,
+            engrave_depth=args.engrave_depth,
+            engrave_font=args.engrave_font,
+        )
     print("All v2 Compact (3-part) + Monolithic Palm-Rest (3-part) STLs generated and verified watertight (NoError)!")
