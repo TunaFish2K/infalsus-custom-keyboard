@@ -86,11 +86,11 @@ MOUNT_HOLES = [
 CLIP_FRONT_X = [(28.0, 44.0), (90.0, 106.0)]   # 16mm wide spring arms
 CLIP_BACK_X  = [(50.0, 66.0), (96.0, 112.0)]
 
-# PLA & PETG dual-friendly low-strain snap-fit parameters (max bending strain 1.22%~1.34% < PLA 1.5% yield!):
-#   - Longer effective lever arm (hook center Z=6.70mm, L_eff = 8.4~8.8mm) + 1.15mm spring wall
+# PLA & PETG dual-friendly low-strain snap-fit parameters (max bending strain 1.30%~1.42% < PLA 1.5% yield!):
+#   - Longer effective lever arm (hook center Z=6.70mm, L_eff = 8.4~8.8mm) + 1.22mm solid 3-perimeter wall (0.4mm nozzle)
 #   - Deeper 0.55mm net engagement (hook_out=0.75mm - SLIP=0.20mm) inside 0.65mm pocket (0.10mm seated clearance!)
 #   - 41-43 deg dual ramps -> 100% 0-support FDM printing!
-CLIP_T = 1.15
+CLIP_T = 1.22
 CLIP_HOOK_OUT = 0.75
 POCKET_D = 0.65
 POCKET_Z = (5.50, 6.25, 7.15, 7.90)   # (bot_start, flat_bot, flat_top, top_end) -> 40.9-deg ramps
@@ -106,7 +106,7 @@ CW_Y0, CW_Y1 = -41.00, -1.00
 # 6x Recessed anti-slip foot pockets on bottom face (for ubiquitous Taobao Ø15x2.0mm flat black 3M silicone pads!)
 # 1.0mm deep recess hides 100% of adhesive & lower half of silicone; 1.0mm clean silicone protrudes!
 FOOT_RECESS_R = 7.80   # Ø15.6mm CAD (+0.6mm diametral margin for Ø15.0mm die-cut pads)
-FOOT_RECESS_D = 1.00   # 1.00mm deep (leaves >=1.20mm solid floor in palm vault & >=2.30mm in PCB bay!)
+FOOT_RECESS_D = 1.00   # 1.00mm deep (leaves >=1.45mm solid floor in palm vault & >=2.30mm in PCB bay!)
 FEET_COMPACT = [
     (  6.00,   9.00), ( 66.75,   9.00), (116.00,   9.00),
     ( 19.00, -46.50), ( 85.00, -46.50), (127.00, -46.50),
@@ -117,9 +117,9 @@ FEET_PALM = [
 ]
 
 # Kailh PG151101S11 hotswap socket anti-popout support anvils on bottom case floor:
-# Kailh black plastic body bottom sits at Z = 7.50 - 1.80 = 5.70mm; anvil stops at Z = 5.45mm (0.25mm nominal safety gap ->
-# never lifts PCB off M2 bosses, yet dead-stops sockets before solder pads can ever peel during switch insertion!)
-SOCKET_ANVIL_Z = 5.45
+# Kailh black plastic body bottom sits at Z = 7.50 - 1.80 = 5.70mm; anvil stops at Z = 5.30mm (0.40mm safety gap ->
+# absorbs PCB ±0.16mm + FDM Z ±0.10mm + solder fillet so PCB never rocks, yet catches sockets safely during switch press!)
+SOCKET_ANVIL_Z = 5.30
 
 
 def _add_socket_anvils(body):
@@ -860,7 +860,7 @@ def generate_top_cover():
 
 # ===================== 4 & 5. 0-DEG MONOLITHIC PALM-REST EDITION (3-PART 0-SUPPORT) =====================
 PALM_Y0 = -115.00                # extends 57.5mm forward from keyboard waist Y=-57.50 (total 148.5 x 135.0 mm)
-PALM_FLOOR_Z = 2.20              # 2.2mm solid vault floor -> uniform Z=2.20..15.10 (12.90mm) open flat vault!
+PALM_FLOOR_Z = 2.45              # 2.45mm solid vault floor (leaves 1.45mm over front foot pockets!) -> 12.65mm open flat vault!
 PALM_VAULT_CEIL_Z = 15.10        # underside of palm deck (2.40mm solid top deck -> zero wrist flex!)
 PALM_BULK_Y0, PALM_BULK_Y1 = -57.85, -55.20  # 2.65mm solid internal bulkhead isolating coins from PCB!
 
