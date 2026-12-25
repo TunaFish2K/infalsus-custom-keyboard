@@ -193,6 +193,37 @@ def _cut_boot_reset_features(top):
     return top
 
 
+def _add_usbc_cradle(top):
+    """
+    Add internal 0-support inverted-U USB-C anti-torque saddle inside top cover (clears BOTH flat & +0.70mm tilted PCB!):
+      - Inner width 10.80mm (X=17.10..27.90, ±0.61mm on Waveshare 9.58mm / ±0.93mm on narrow clones)
+      - 1.60mm solid 4-perimeter cheeks (X=15.50..17.10 & 27.90..29.50, Y=8.40..14.50 -> recessed 0.92mm behind plug bay!)
+      - Roof tie-bridge at Z=14.55 (+1.11mm above flat USB-C 13.44mm & +0.41mm above unfiled tilted 14.14mm!)
+      - Cheeks descend to Z=11.40 with 0.50mm 45-deg bottom inner lead-in chamfers (self-centering, 100% 0-support!)
+    """
+    y0, y1 = 8.40, 14.50
+    z_bot, z_ch, z_roof, z_top = 11.40, 11.90, 14.55, Z_DECK_BOT + 0.25
+    # Roof tie-bridge fusing left & right cheeks solidly into top deck
+    roof = box(15.50, y0, z_roof, 29.50, y1, z_top)
+    # Left cheek with 0.50mm 45-deg inner bottom lead-in chamfer (CCW XZ profile extruded along Y)
+    left_prof = [
+        (15.50, z_bot), (16.60, z_bot), (17.10, z_ch),
+        (17.10, z_roof + 0.15), (15.50, z_roof + 0.15),
+    ]
+    # Right cheek with 0.50mm 45-deg inner bottom lead-in chamfer
+    right_prof = [
+        (28.40, z_bot), (29.50, z_bot), (29.50, z_roof + 0.15),
+        (27.90, z_roof + 0.15), (27.90, z_ch),
+    ]
+    # Extrude XZ polygons cleanly along Y via cross-section + rotateX(90)
+    def extrude_xz(pts_xz, ya, yb):
+        cs = m3d.CrossSection([pts_xz])
+        # extrude along +Z (0..yb-ya) -> rotateX(+90) maps (x, y_2d, z_ext) -> (x, -z_ext, y_2d), so translate Y to yb!
+        return m3d.Manifold.extrude(cs, yb - ya).rotate([90.0, 0.0, 0.0]).translate([0.0, yb, 0.0])
+
+    return top + roof + extrude_xz(left_prof, y0, y1) + extrude_xz(right_prof, y0, y1)
+
+
 def _load_engrave_font(font_path=None):
     """Load a bold TTF/OTF/TTC font (defaults to system Noto Sans CJK SC Bold for full Chinese + Latin support)."""
     from fontTools.ttLib import TTCollection, TTFont
@@ -825,6 +856,9 @@ def generate_top_cover():
     # ---- DUAL CIRCULAR BOOT & RESET PINHOLES + RECESSED 'B' & 'R' LABELS (0-SUPPORT!) ----
     top = _cut_boot_reset_features(top)
 
+    # ---- INTERNAL USB-C ANTI-TORQUE SADDLE (10.8mm wide, Z_roof=14.55 -> clears flat & +0.7mm tilted PCB!) ----
+    top = _add_usbc_cradle(top)
+
     # ---- REAR USB-C RECESSED PORT BAY (cuts outer 2.3mm back bezel cleanly -> 0 supports, fits thick plugs!) ----
     # Note: top deck STILL covers Y = 15.0..17.70 directly over the RP2040-Zero!
     usbc_rear = box(USBC_X0, in_y1, Z_SPLIT - 0.5, USBC_X1, OUT_Y1 + 1.0, Z_TOP + 0.5)
@@ -1101,6 +1135,9 @@ def generate_top_cover_palmrest(engrave_text="", engrave_size=None, engrave_dept
 
     # 6. Dual Circular BOOT & RESET Pinholes + Recessed 'B' & 'R' Labels (0-support!)
     top = _cut_boot_reset_features(top)
+
+    # 6b. Internal USB-C Anti-Torque Saddle (10.8mm wide, Z_roof=14.55 -> clears flat & +0.7mm tilted PCB!)
+    top = _add_usbc_cradle(top)
 
     # 7. Rear USB-C Recessed Port Bay + Matching Left/Right/Front-Center Pry Grooves
     top = top - box(USBC_X0, in_y1, Z_SPLIT - 0.5, USBC_X1, OUT_Y1 + 1.0, Z_TOP + 0.5)
