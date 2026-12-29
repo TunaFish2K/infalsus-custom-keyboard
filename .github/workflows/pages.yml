@@ -4,6 +4,8 @@ on:
   push:
     branches: ["main", "v2"]
     paths:
+      - "cad/**"
+      - "eda/**"
       - "web/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -22,10 +24,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Generate single-source CAD STLs & sync Web 3D Studio GLB/STL/PCB assets
+        run: |
+          uv run --with manifold3d --with numpy python3 cad/generate_cad.py
+          uv run --with manifold3d --with numpy --with trimesh --with pillow python3 web/scripts/build_assets.py
+      - name: Install web dependencies
         working-directory: web
         run: npm install
       - name: Build 3D Studio

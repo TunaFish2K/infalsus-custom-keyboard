@@ -16,6 +16,7 @@ import {
   COIN_STACKS,
   ESC_POS,
   FEET_COMPACT,
+  FEET_MINISLOPE,
   FEET_PALM,
   KEYS,
   MOUNT_HOLES,
@@ -240,12 +241,12 @@ function ScrewMesh({ position }: { position: [number, number, number] }) {
   return <primitive object={cloned} position={position} />;
 }
 
-/** Real 1-jiao coin stack (7 coins) */
+/** Real 1-jiao coin stack (7 coins, seated flush on 2.45mm vault floor!) */
 function CoinStack({ cx, cy }: { cx: number; cy: number }) {
   const { scene } = useGLTF('./models/coin_1jiao.glb');
   const copies = useMemo(() => Array.from({ length: 7 }, () => scene.clone(true)), [scene]);
   return (
-    <group position={[cx, cy, 2.2]}>
+    <group position={[cx, cy, 2.45]}>
       {copies.map((c, i) => (
         <primitive key={i} object={c} position={[0, 0, i * 1.67]} />
       ))}
@@ -461,12 +462,21 @@ function FullKeyboardAssembly({
   engraveResult: EngraveBuildResult | null;
 }) {
   const isPalm = edition === 'palmrest';
+  const isMiniSlope = edition === 'minislope';
   const dragEnabled = mode === 'assembly';
   const rough = finishRoughness(colors.finish);
   const met = finishMetalness(colors.finish);
 
-  const botUrl = isPalm ? './models/case_bottom_palmrest.glb' : './models/case_bottom_compact.glb';
-  const topUrl = isPalm ? './models/top_cover_palmrest.glb' : './models/top_cover_compact.glb';
+  const botUrl = isPalm
+    ? './models/case_bottom_palmrest.glb'
+    : isMiniSlope
+      ? './models/case_bottom_mini_slope.glb'
+      : './models/case_bottom_compact.glb';
+  const topUrl = isPalm
+    ? './models/top_cover_palmrest.glb'
+    : isMiniSlope
+      ? './models/top_cover_mini_slope.glb'
+      : './models/top_cover_compact.glb';
 
   const botScene = useRecoloredScene(botUrl, {
     '*': {
@@ -501,9 +511,9 @@ function FullKeyboardAssembly({
   });
 
   const railMap = useMemo(() => Object.fromEntries(ASSEMBLY_RAILS.map((r) => [r.id, r])), []);
-  const feet = isPalm ? FEET_PALM : FEET_COMPACT;
+  const feet = isPalm ? FEET_PALM : isMiniSlope ? FEET_MINISLOPE : FEET_COMPACT;
 
-  const centerY = isPalm ? -47.5 : -18.75;
+  const centerY = isPalm ? -47.5 : isMiniSlope ? -26.5 : -18.75;
 
   return (
     <group rotation={[-Math.PI / 2, 0, 0]} scale={SCALE}>
@@ -642,7 +652,7 @@ function FullKeyboardAssembly({
           onChange={(v) => onRailChange('top_cover', v)}
           onDragStateChange={onDragStateChange}
         >
-          {isPalm && engraveResult ? (
+          {(isPalm || isMiniSlope) && engraveResult && engraveResult.edition === edition ? (
             <group>
               <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
                 <meshStandardMaterial
@@ -824,6 +834,7 @@ function PartInspectorStage({
 }) {
   const spec = PART_CATALOG[partId];
   const isPalm = edition === 'palmrest';
+  const isMiniSlope = edition === 'minislope';
   const rough = finishRoughness(colors.finish);
   const met = finishMetalness(colors.finish);
 
@@ -831,11 +842,15 @@ function PartInspectorStage({
     partId === 'top_cover'
       ? isPalm
         ? './models/top_cover_palmrest.glb'
-        : './models/top_cover_compact.glb'
+        : isMiniSlope
+          ? './models/top_cover_mini_slope.glb'
+          : './models/top_cover_compact.glb'
       : partId === 'bottom_case'
         ? isPalm
           ? './models/case_bottom_palmrest.glb'
-          : './models/case_bottom_compact.glb'
+          : isMiniSlope
+            ? './models/case_bottom_mini_slope.glb'
+            : './models/case_bottom_compact.glb'
         : spec.modelUrl;
 
   const { scene } = useGLTF(modelUrl);
@@ -898,10 +913,12 @@ function PartInspectorStage({
     );
   }
 
-  if (partId === 'top_cover' && isPalm && engraveResult) {
+  if (partId === 'top_cover' && (isPalm || isMiniSlope) && engraveResult && engraveResult.edition === edition) {
+    const yc = isMiniSlope ? 26.5 : 47.5;
+    const zc = isMiniSlope ? -8.75 : -11.5;
     return (
       <group rotation={[-Math.PI / 2, 0, 0]} scale={SCALE * 1.05} position={[0, 0.12, 0]}>
-        <group position={[-66.75, 47.5, -11.5]}>
+        <group position={[-66.75, yc, zc]}>
           <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
             <meshStandardMaterial color={colors.topCover} roughness={rough} metalness={met} />
           </mesh>
@@ -961,9 +978,9 @@ function CameraRig({
       camera.position.set(1.40 * mul, 1.75 * mul, 2.25 * mul);
     } else {
       camera.position.set(
-        (edition === 'palmrest' ? 0.25 : 0.18) * mul,
-        (edition === 'palmrest' ? 1.92 : 1.55) * mul,
-        (edition === 'palmrest' ? 1.82 : 1.45) * mul
+        (edition === 'palmrest' ? 0.25 : edition === 'minislope' ? 0.22 : 0.18) * mul,
+        (edition === 'palmrest' ? 1.92 : edition === 'minislope' ? 1.52 : 1.55) * mul,
+        (edition === 'palmrest' ? 1.82 : edition === 'minislope' ? 1.58 : 1.45) * mul
       );
     }
     if (controlsRef.current) {
@@ -1096,6 +1113,8 @@ export function KeyboardScene({
 // Preload core models so mode switching is instantaneous
 useGLTF.preload('./models/case_bottom_palmrest.glb');
 useGLTF.preload('./models/top_cover_palmrest.glb');
+useGLTF.preload('./models/case_bottom_mini_slope.glb');
+useGLTF.preload('./models/top_cover_mini_slope.glb');
 useGLTF.preload('./models/plate.glb');
 useGLTF.preload('./models/pcb_v2.glb');
 useGLTF.preload('./models/rp2040_zero.glb');

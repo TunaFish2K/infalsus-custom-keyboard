@@ -124,7 +124,15 @@ export function Sidebar({
                 edition === 'palmrest' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'text-zinc-400'
               }`}
             >
-              一体掌托版
+              一体掌托
+            </button>
+            <button
+              onClick={() => onEditionChange('minislope')}
+              className={`flex-1 rounded py-1 transition-colors ${
+                edition === 'minislope' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'text-zinc-400'
+              }`}
+            >
+              45° 小斜坡
             </button>
             <button
               onClick={() => onEditionChange('compact')}
@@ -132,7 +140,7 @@ export function Sidebar({
                 edition === 'compact' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'text-zinc-400'
               }`}
             >
-              紧凑无掌托版
+              紧凑版
             </button>
           </div>
         )}
@@ -276,25 +284,35 @@ export function Sidebar({
               </div>
             </section>
 
-            {/* Browser WASM Palm-Rest Name Engraving + Direct STL Export */}
+            {/* Browser WASM Top-Cover Name Engraving + Direct STL Export (Palm-Rest & Mini-Slope!) */}
             <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5 text-sky-400" />
-                  <h2 className="text-xs font-semibold text-zinc-100">掌托右下角名字雕刻 · 在线出 STL</h2>
+                  <h2 className="text-xs font-semibold text-zinc-100">
+                    {edition === 'minislope' ? '45° 斜坡右侧刻字 · 在线出 STL' : '掌托右下角名字雕刻 · 在线出 STL'}
+                  </h2>
                 </div>
                 <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">WASM</span>
               </div>
 
-              {edition !== 'palmrest' ? (
+              {edition === 'compact' ? (
                 <div className="space-y-2 text-xs text-zinc-400">
-                  <p>名字雕刻位于一体无缝掌托右下角，请先切换到「掌托版」体验实时 3D 布尔雕刻。</p>
-                  <button
-                    onClick={() => onEditionChange('palmrest')}
-                    className="w-full rounded-lg bg-zinc-800 py-1.5 text-zinc-100 hover:bg-zinc-700"
-                  >
-                    切换为掌托版
-                  </button>
+                  <p>名字雕刻支持「一体掌托版（右下角平面）」与「45° 小斜坡版（斜坡右侧）」，请先切换版本体验实时 3D 布尔雕刻。</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      onClick={() => onEditionChange('palmrest')}
+                      className="rounded-lg bg-zinc-800 py-1.5 text-zinc-100 hover:bg-zinc-700"
+                    >
+                      切至掌托版
+                    </button>
+                    <button
+                      onClick={() => onEditionChange('minislope')}
+                      className="rounded-lg bg-zinc-800 py-1.5 text-zinc-100 hover:bg-zinc-700"
+                    >
+                      切至小斜坡版
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -308,8 +326,10 @@ export function Sidebar({
                       className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
                     />
                     <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                      <span>字高 {engrave.sizeMm.toFixed(1)} mm（英文 ≥6mm / 中文 ≥9mm）</span>
-                      <span className="font-mono text-zinc-500">凹深 {engrave.depthMm.toFixed(2)}mm</span>
+                      <span>字高 {engrave.sizeMm.toFixed(1)} mm（英文 ≥6mm / 中文 ≥8.5mm）</span>
+                      <span className="font-mono text-zinc-500">
+                        凹深 {(edition === 'minislope' ? Math.max(0.45, engrave.depthMm) : engrave.depthMm).toFixed(2)}mm
+                      </span>
                     </div>
                     <input
                       type="range"
@@ -417,7 +437,7 @@ export function Sidebar({
                         className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        下载已雕刻 top_cover_palmrest.stl
+                        下载已雕刻 {edition === 'minislope' ? 'top_cover_mini_slope.stl' : 'top_cover_palmrest.stl'}
                       </button>
                     </div>
                   )}
@@ -430,9 +450,11 @@ export function Sidebar({
               <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">标准 0 支撑 STL 直接下载</h2>
               <div className="grid grid-cols-1 gap-1.5 text-xs">
                 {[
-                  ['底壳 (掌托版)', './stl/case_bottom_palmrest.stl'],
-                  ['一体上盖 (掌托素颜版)', './stl/top_cover_palmrest.stl'],
-                  ['6 支柱 1.6mm 定位板', './stl/plate_1.6mm_pla.stl'],
+                  ['底壳 (0° 一体掌托版)', './stl/case_bottom_palmrest.stl'],
+                  ['一体上盖 (0° 掌托素颜版)', './stl/top_cover_palmrest.stl'],
+                  ['底壳 (45.7° 小斜坡版)', './stl/case_bottom_mini_slope.stl'],
+                  ['折角上盖 (45.7° 小斜坡素颜版)', './stl/top_cover_mini_slope.stl'],
+                  ['6 支柱 1.6mm 定位板 (全版通用)', './stl/plate_1.6mm_pla.stl'],
                   ['底壳 (紧凑无掌托版)', './stl/case_bottom_0deg_fdm_flat.stl'],
                   ['上盖 (紧凑无掌托版)', './stl/top_cover_pla.stl'],
                 ].map(([label, href]) => (
@@ -560,8 +582,8 @@ export function Sidebar({
             </div>
 
             <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-[11px] leading-relaxed text-amber-200/90">
-              <strong className="text-amber-300">无铅焊接秘籍：</strong>
-              强烈推荐给黄花 907S / 936 烙铁换一颗 ¥5 的 <code className="rounded bg-amber-500/15 px-1">900M-T-SK</code> 小刀头，350~360℃ 拖焊 18 颗外露 SMD 邮票焊盘和背面轴座，体验比尖嘴笔头顺滑十倍。
+              <strong className="text-amber-300">两用焊接提示：</strong>
+              主控 18 颗焊盘均为 <code className="rounded bg-amber-500/15 px-1">Ø1.0mm</code> 邮票孔/通孔两用长圆焊盘——尖嘴笔头或无铅锡可直接用退掉塑座的裸排针穿孔直焊（背面剪平多余针脚）；若换了 <code className="rounded bg-amber-500/15 px-1">900M-T-SK</code> 小刀头也可继续邮票孔平贴拖焊。
             </div>
           </section>
         )}

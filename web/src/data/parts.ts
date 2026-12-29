@@ -47,6 +47,11 @@ export const FEET_PALM: [number, number][] = [
   [6.00, -103.00], [66.75, -103.00], [127.00, -103.00],
 ];
 
+export const FEET_MINISLOPE: [number, number][] = [
+  [6.00, 9.00], [66.75, 9.00], [116.00, 9.00],
+  [16.00, -56.50], [66.75, -56.50], [117.50, -56.50],
+];
+
 // 12 stacks x 7 Chinese 1-jiao stainless coins inside palm vault (Y = -111 .. -61, X = -2 .. 135)
 export const COIN_STACKS: [number, number][] = (() => {
   const res: [number, number][] = [];
@@ -95,7 +100,7 @@ export const ASSEMBLY_RAILS: RailMeta<AssemblyRailId>[] = [
   {
     id: 'switches',
     label: 'MX 机械轴 (6 颗)',
-    shortTip: '穿过定位板垂直按入凯华 1511 轴座；底壳自带 0.25mm 支撑砧防顶脱',
+    shortTip: '穿过定位板垂直按入凯华 1511 轴座；底壳自带 0.40mm 冗余支撑砧防顶脱',
     travel: [0, 0, 42],
     guideAnchor: [80.96, 0, 15],
     masterWindow: [0.30, 0.56],
@@ -152,7 +157,7 @@ export const SOLDER_RAILS: RailMeta<SolderRailId>[] = [
   {
     id: 'rp2040',
     label: '正面 · RP2040-Zero 主控',
-    shortTip: '背面器件直接沉入 11.6×18.8mm 铣槽实现 0mm 纯平贴合；先点对角定位，再用 900M-T-SK 刀头沿外伸 1mm 的 18 颗 SMD 焊盘轻拖上锡',
+    shortTip: '顶边贯通 10.6×22.0mm U 型开窗让 USB 侧及背面突起器件 0mm 贴平沉入；18 颗 Ø1.0mm 两用通孔长圆焊盘同时支持退塑排针/裸针通孔焊与邮票孔拖焊',
     travel: [0, 0, 22],
     guideAnchor: [22.50, 2.45, 2.5],
     masterWindow: [0.0, 0.36],
@@ -285,23 +290,23 @@ export const SWITCH_SWATCHES = [
 export const PART_CATALOG: Record<PartId, PartSpec> = {
   top_cover: {
     id: 'top_cover',
-    name: '一体无缝磨砂上盖',
-    subtitle: 'top_cover_palmrest.stl / top_cover_pla.stl',
+    name: '一体无缝 / 小斜坡上盖',
+    subtitle: 'top_cover_palmrest / top_cover_mini_slope / top_cover_pla',
     category: '3D 打印结构件',
     qty: '1 件',
-    budget: 'PETG ~57g (紧凑版 ~27.5g)',
+    budget: '掌托 ~57g / 小斜坡 ~41g / 紧凑 ~28g',
     materialOrSpec: 'PETG / PLA+ · 0.2mm 层高 · 4 层墙 · 0 支撑倒扣打印',
     bomKeyword: '3D 打印自产 / 嘉立创 MJF 黑色尼龙',
     highlights: [
-      '整张 148.5×135.0mm 零接缝 0° 平放表面，直接平贴 PEI 热床直出细腻磨砂纹',
+      '提供 3 种形态：0° 一体无缝大掌托版 / 45.7° 等厚折角小斜坡版（+15.5mm，无平台零接缝） / 紧凑无掌托版',
       '内置 Esc 遮光套筒（ID Ø10.4 / OD Ø13.6mm，45° 内倒角 0 支撑）全角度遮住绿板',
       '精准对齐微雪官方 STEP 的对称 BOOT / RESET 双 Ø3.4mm 针孔 + 0.4mm 凹刻 B / R',
-      '1.15mm 低应变悬臂卡扣（应变 1.22~1.34% < PLA 屈服极限），反复拆装不发松',
-      '支持在掌托右下角在线雕刻中英文专属名字并直接导出水密 STL',
+      '1.22mm 低应变悬臂卡扣（应变 < PLA 屈服极限），反复拆装不发松',
+      '掌托版（右下角）与小斜坡版（45.7° 斜坡右侧）均支持浏览器在线 WASM 布尔雕刻中英文并导出水密 STL',
     ],
     tips: [
-      '模型已预倒扣翻转，切片软件导入后直接平贴热床、关闭支撑即可打印',
-      '打印完成后请等热床自然冷却至 40℃ 以下再取件，防止大平面掌托翘边',
+      '模型已预倒扣翻转，切片软件导入后直接平贴热床、关闭支撑即可打印（小斜坡外坡倒扣 44.3° 全免支撑）',
+      '打印完成后请等热床自然冷却至 40℃ 以下再取件，防止大平面上盖翘边',
     ],
     modelUrl: './models/top_cover_palmrest.glb',
     inspectScale: 1.0,
@@ -309,16 +314,16 @@ export const PART_CATALOG: Record<PartId, PartSpec> = {
   bottom_case: {
     id: 'bottom_case',
     name: '配重防滑底壳',
-    subtitle: 'case_bottom_palmrest.stl / case_bottom_0deg_fdm_flat.stl',
+    subtitle: 'case_bottom_palmrest / case_bottom_mini_slope / case_bottom_0deg',
     category: '3D 打印结构件',
     qty: '1 件',
-    budget: 'PETG ~89.6g (紧凑版 ~58.2g)',
+    budget: '掌托 ~92g / 小斜坡 ~70g / 紧凑 ~58g',
     materialOrSpec: 'PETG / PLA+ · 0.2mm 层高 · 4 层墙 · 30% Gyroid · 0 支撑',
     bomKeyword: '3D 打印自产 / 嘉立创 MJF 黑色尼龙',
     highlights: [
-      '内置 6 组凯华 1511 热插拔轴座防顶脱支撑砧（Z=5.45mm，距轴座底仅留 0.25mm 冗余），插轴绝不顶掉焊盘',
+      '内置 6 组凯华 1511 热插拔轴座防顶脱支撑砧（Z=5.30mm，留 0.40mm 安全冗余），插轴绝不顶掉焊盘',
       '底面内置 6 颗 Ø15.6×1.0mm 圆脚垫沉槽，贴现成 Ø15×2mm 3M 硅胶垫零露胶不粘灰',
-      '140.7×53.2×12.9mm 均匀无隔板大平仓，可平铺 84 枚一角硬币（≈269g）或任意配重块',
+      '掌托版带 140.7×53.2×12.9mm 均匀大平仓（可放 84 枚一角硬币 ≈269g）；小斜坡版前斜 45.7° 与折角上盖平行贴合且前脚垫直撑斜坡下防前倾',
       '5 根加强筋 M2×6 自攻螺柱（Ø1.65mm 预孔 + 45° 导向口）',
     ],
     tips: [
@@ -359,8 +364,8 @@ export const PART_CATALOG: Record<PartId, PartSpec> = {
     materialOrSpec: '嘉立创双层板 · 1.6mm FR-4 · 有铅/无铅喷锡 · 阻焊色任选',
     bomKeyword: '嘉立创打样（直接上传 Gerber_infalsus_6k_v2.zip）',
     highlights: [
-      '主控正下方原生 11.6×18.8mm 非金属化椭圆铣槽：让 RP2040-Zero 背面元器件沉入板厚，0mm 纯平贴合免绝缘胶带',
-      '18 颗纯顶层加长 SMD 邮票焊盘（向外伸出 1.0mm、无多余通孔），拖焊丝滑不连锡',
+      '主控正下方顶边贯通 10.6×22.0mm U 型开口铣槽（并入连续 Edge.Cuts）：USB-C 端固定脚与背面全部突起器件 100% 悬空沉入，实现 0mm 纯平贴合',
+      '18 颗 Ø1.0mm 邮票孔/通孔两用加长焊盘（3.60×1.65mm 长圆双面覆铜）：设备一般可穿排针/裸针通孔直焊，有刀头也可继续邮票孔拖焊',
       '凯华轴座焊盘加宽 +0.40mm 且底层 GND 铺铜带十字热隔离，无铅锡也能迅速化锡',
       '7 键直连 GPIO（GP0~GP6），无矩阵、无二极管、真全键无冲 1000Hz',
     ],

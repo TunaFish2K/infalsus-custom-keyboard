@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate standalone interactive 3D Assembly Guide HTML embedding both Palm-Rest (4-part) and Compact (3-part) STL meshes."""
+"""Generate standalone interactive 3D Assembly Guide HTML embedding Palm-Rest, Mini-Slope, and Compact STL meshes."""
 import base64
 import os
 
@@ -13,11 +13,13 @@ def _b64(fn):
     with open(os.path.join(STL_DIR, fn), "rb") as f:
         return base64.b64encode(f.read()).decode("ascii")
 
-B64_BOTTOM_COMPACT = _b64("case_bottom_0deg_fdm_flat.stl")
-B64_BOTTOM_PALM    = _b64("case_bottom_palmrest.stl")
-B64_PLATE          = _b64("plate_1.6mm_pla.stl")
-B64_TOP_COMPACT    = _b64("top_cover_pla.stl")
-B64_TOP_PALM       = _b64("top_cover_palmrest.stl")
+B64_BOTTOM_COMPACT   = _b64("case_bottom_0deg_fdm_flat.stl")
+B64_BOTTOM_PALM      = _b64("case_bottom_palmrest.stl")
+B64_BOTTOM_MINISLOPE = _b64("case_bottom_mini_slope.stl")
+B64_PLATE            = _b64("plate_1.6mm_pla.stl")
+B64_TOP_COMPACT      = _b64("top_cover_pla.stl")
+B64_TOP_PALM         = _b64("top_cover_palmrest.stl")
+B64_TOP_MINISLOPE    = _b64("top_cover_mini_slope.stl")
 
 HTML = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -171,9 +173,10 @@ HTML = f"""<!DOCTYPE html>
 
   <div class="sec">
     <div class="lbl">外壳版本切换（主板 & 6支柱定位板 100% 通用）</div>
-    <div class="row2" id="edBtns">
-      <button class="btn active" data-ed="palm">一体掌托 + 大配重仓</button>
-      <button class="btn" data-ed="compact">紧凑无掌托版</button>
+    <div class="row3" id="edBtns">
+      <button class="btn active" data-ed="palm">一体掌托</button>
+      <button class="btn" data-ed="minislope">45° 小斜坡</button>
+      <button class="btn" data-ed="compact">紧凑无托</button>
     </div>
   </div>
 
@@ -229,11 +232,13 @@ HTML = f"""<!DOCTYPE html>
 <script>
 (() => {{
   const STL_B64 = {{
-    bottomCompact: "{B64_BOTTOM_COMPACT}",
-    bottomPalm:    "{B64_BOTTOM_PALM}",
-    plate:         "{B64_PLATE}",
-    topCompact:    "{B64_TOP_COMPACT}",
-    topPalm:       "{B64_TOP_PALM}",
+    bottomCompact:   "{B64_BOTTOM_COMPACT}",
+    bottomPalm:      "{B64_BOTTOM_PALM}",
+    bottomMiniSlope: "{B64_BOTTOM_MINISLOPE}",
+    plate:           "{B64_PLATE}",
+    topCompact:      "{B64_TOP_COMPACT}",
+    topPalm:         "{B64_TOP_PALM}",
+    topMiniSlope:    "{B64_TOP_MINISLOPE}",
   }};
 
   const stageEl  = document.getElementById("stage");
@@ -327,7 +332,7 @@ HTML = f"""<!DOCTYPE html>
     for (let i = 0; i < n; i++) {{
       const b = 84 + i * 50;
       let nx = dv.getFloat32(b, true), ny = dv.getFloat32(b+4, true), nz = dv.getFloat32(b+8, true);
-      if (mode === "top" || mode === "topPalm" || mode === "plate") {{ ny = -ny; nz = -nz; }}
+      if (mode === "top" || mode === "topPalm" || mode === "topMiniSlope" || mode === "plate") {{ ny = -ny; nz = -nz; }}
       const gnx = nx, gny = nz, gnz = -ny;
       for (let k = 0; k < 3; k++) {{
         let vx = dv.getFloat32(b+12+k*12, true);
@@ -338,6 +343,9 @@ HTML = f"""<!DOCTYPE html>
           vz = 17.50 - vz;
         }} else if (mode === "topPalm") {{
           vy = -95.00 - vy;
+          vz = 17.50 - vz;
+        }} else if (mode === "topMiniSlope") {{
+          vy = -53.00 - vy;
           vz = 17.50 - vz;
         }} else if (mode === "plate") {{
           vy = -36.00 - vy;
@@ -442,12 +450,14 @@ HTML = f"""<!DOCTYPE html>
   ];
   const MOUNTS = [[4.5,-5.0],[4.5,-45.5],[68.0,-47.0],[130.0,-19.05],[130.0,8.0]];
 
-  // Real STL meshes (Monolithic Palm-Rest 3-part & Compact 3-part!)
-  const stlBottomCompact = parseSTL(STL_B64.bottomCompact, 0.0, "raw");
-  const stlBottomPalm    = parseSTL(STL_B64.bottomPalm,    0.0, "raw");
-  const stlPlate         = parseSTL(STL_B64.plate,         0.0, "plate");
-  const stlTopCompact    = parseSTL(STL_B64.topCompact,    0.0, "top");
-  const stlTopPalm       = parseSTL(STL_B64.topPalm,       0.0, "topPalm");
+  // Real STL meshes (Palm-Rest, Bent-Ribbon Mini-Slope & Compact 3-part kits!)
+  const stlBottomCompact   = parseSTL(STL_B64.bottomCompact,   0.0, "raw");
+  const stlBottomPalm      = parseSTL(STL_B64.bottomPalm,      0.0, "raw");
+  const stlBottomMiniSlope = parseSTL(STL_B64.bottomMiniSlope, 0.0, "raw");
+  const stlPlate           = parseSTL(STL_B64.plate,           0.0, "plate");
+  const stlTopCompact      = parseSTL(STL_B64.topCompact,      0.0, "top");
+  const stlTopPalm         = parseSTL(STL_B64.topPalm,         0.0, "topPalm");
+  const stlTopMiniSlope    = parseSTL(STL_B64.topMiniSlope,    0.0, "topMiniSlope");
 
   // Part A: 6x Ø15x2.0mm Die-Cut Round Silicone Foot Pads seated inside 1.0mm bottom recesses (0 exposed glue!)
   const padCM = new MB();
@@ -462,14 +472,20 @@ HTML = f"""<!DOCTYPE html>
   }}
   const meshPadPalm = padPM.build();
 
+  const padMM = new MB();
+  for (const [fx, fy] of [[6,9],[66.75,9],[116,9],[16,-56.5],[66.75,-56.5],[117.5,-56.5]]) {{
+    padMM.cylZ(fx, fy, -1.0, 1.0, 7.5, [0.10, 0.13, 0.18, 1], 24);
+  }}
+  const meshPadMiniSlope = padMM.build();
+
   // Part W: Giant Open Counterweight Vault Demo Pack (2 rows x 6 stacks x 7x 1-jiao stainless steel coins = 84 coins ≈ 269g!)
   const wtM = new MB();
   for (let row = 0; row < 2; row++) {{
     const cy = row === 0 ? -74.5 : -96.5;
     for (let i = 0; i < 6; i++) {{
       const cx = 12.0 + i * 22.0;
-      wtM.cylZ(cx, cy, 2.2, 2.2 + 11.7, 9.5, [0.78, 0.81, 0.86, 1], 24);
-      wtM.cylZ(cx, cy, 2.2 + 11.7, 2.2 + 11.95, 8.6, [0.88, 0.90, 0.94, 1], 24);
+      wtM.cylZ(cx, cy, 2.45, 2.45 + 11.7, 9.5, [0.78, 0.81, 0.86, 1], 24);
+      wtM.cylZ(cx, cy, 2.45 + 11.7, 2.45 + 11.95, 8.6, [0.88, 0.90, 0.94, 1], 24);
     }}
   }}
   const meshWeights = wtM.build();
@@ -679,14 +695,21 @@ HTML = f"""<!DOCTYPE html>
     if (ed === "palm") {{
       edBadge.textContent = "3件套0支撑";
       edSub.textContent = "外寸 148.5 × 135.0 × 17.5 mm · 0° 一体无缝磨砂上盖 + 12.9mm 均匀大平配重仓 + 6 组内藏卡扣";
-      const sum = "<strong>3 件套掌托一体版总量：</strong>掌托底壳 91g + 6支柱定位板 14g + 一体无缝上盖 57g ≈ <strong>162g PETG（全 0 支撑 · X1C 2 盘）</strong>";
+      const sum = "<strong>3 件套掌托一体版总量：</strong>掌托底壳 92g + 6支柱定位板 14g + 一体无缝上盖 57g ≈ <strong>163g PETG（全 0 支撑 · X1C 2 盘）</strong>";
       bottomBar.innerHTML = sum + " · 左键旋转 / 滚轮缩放";
       mobileFooter.innerHTML = sum;
       st.tdist = Math.round((st.explode > 0.2 ? 395 : 282) * camScale());
+    }} else if (ed === "minislope") {{
+      edBadge.textContent = "3件套0支撑";
+      edSub.textContent = "外寸 148.5 × 93.0 × 17.5 mm · 45.7° 等厚折角无缝小斜坡上盖（无额外平台）+ 配套梯形底壳 + 内藏纯卡扣";
+      const sum = "<strong>3 件套小斜坡版总量：</strong>斜坡底壳 70g + 6支柱定位板 14g + 45.7° 折角上盖 41g ≈ <strong>125g PETG（全 0 支撑 · X1C 1 盘）</strong>";
+      bottomBar.innerHTML = sum + " · 左键旋转 / 滚轮缩放";
+      mobileFooter.innerHTML = sum;
+      st.tdist = Math.round((st.explode > 0.2 ? 365 : 258) * camScale());
     }} else {{
       edBadge.textContent = "3件套0支撑";
       edSub.textContent = "外寸 148.5 × 77.5 × 17.5 mm（含键帽 ~26.2mm）· CNC 齐平腰线 + 圆润前缘大倒角 + 内藏纯卡扣";
-      const sum = "<strong>3 件套紧凑版总量：</strong>底壳 59g + 6支柱定位板 14g + 齐平卡扣上盖 28g ≈ <strong>101g PETG（全 0 支撑 · X1C 1 盘）</strong>";
+      const sum = "<strong>3 件套紧凑版总量：</strong>底壳 58g + 6支柱定位板 14g + 齐平卡扣上盖 28g ≈ <strong>100g PETG（全 0 支撑 · X1C 1 盘）</strong>";
       bottomBar.innerHTML = sum + " · 左键旋转 / 滚轮缩放";
       mobileFooter.innerHTML = sum;
       st.tdist = Math.round((st.explode > 0.2 ? 355 : 248) * camScale());
@@ -870,8 +893,9 @@ HTML = f"""<!DOCTYPE html>
 
     const th = THEMES[st.theme];
     const isPalm = st.edition === "palm";
-    if (vis[0]) drawMesh(isPalm ? meshPadPalm : meshPadCompact, vp, eye, st.curLift[0], null, 1.0);
-    if (vis[1]) drawMesh(isPalm ? stlBottomPalm : stlBottomCompact, vp, eye, st.curLift[1], th.bot, 1.0);
+    const isMini = st.edition === "minislope";
+    if (vis[0]) drawMesh(isPalm ? meshPadPalm : isMini ? meshPadMiniSlope : meshPadCompact, vp, eye, st.curLift[0], null, 1.0);
+    if (vis[1]) drawMesh(isPalm ? stlBottomPalm : isMini ? stlBottomMiniSlope : stlBottomCompact, vp, eye, st.curLift[1], th.bot, 1.0);
     if (vis[2] && isPalm) drawMesh(meshWeights, vp, eye, st.curLift[2], null, 1.0);
     if (vis[3]) drawMesh(meshPCB,      vp, eye, st.curLift[3], null, 1.0);
     if (vis[4]) drawMesh(meshScrews,   vp, eye, st.curLift[4], null, 1.0);
@@ -879,7 +903,7 @@ HTML = f"""<!DOCTYPE html>
     if (vis[6]) drawMesh(meshSwitches, vp, eye, st.curLift[6], null, 1.0);
     if (vis[8]) drawMesh(meshCaps,     vp, eye, st.curLift[8], null, 1.0);
     if (vis[7]) {{
-      const topMesh = isPalm ? stlTopPalm : stlTopCompact;
+      const topMesh = isPalm ? stlTopPalm : isMini ? stlTopMiniSlope : stlTopCompact;
       if (st.xrayTop) {{
         gl.depthMask(false);
         drawMesh(topMesh, vp, eye, st.curLift[7], th.top, 0.34);
@@ -895,19 +919,21 @@ HTML = f"""<!DOCTYPE html>
     const annos = [];
     if (ex > 0.25) {{
       annos.push({{ t: "⑦ 6 颗键帽 (LShift 2.25u / ASDF / Space 2.75u)", a: cadToGL(107, -38, 25 + st.curLift[8]), p: cadToGL(148, -26, 36 + st.curLift[8]), col: "#60a5fa" }});
-      annos.push({{ t: isPalm ? "⑥ 一体无缝掌托上盖 (top_cover_palmrest.stl · 0支撑)" : "⑥ CNC 齐平键盘上盖 (top_cover_pla.stl · 0支撑)", a: cadToGL(16, 4, 17 + st.curLift[7]), p: cadToGL(-10, 24, 28 + st.curLift[7]), col: "#e2e8f0" }});
+      annos.push({{ t: isPalm ? "⑥ 一体无缝掌托上盖 (top_cover_palmrest.stl · 0支撑)" : isMini ? "⑥ 45.7° 等厚折角上盖 (top_cover_mini_slope.stl · 0支撑)" : "⑥ CNC 齐平键盘上盖 (top_cover_pla.stl · 0支撑)", a: cadToGL(16, 4, 17 + st.curLift[7]), p: cadToGL(-10, 24, 28 + st.curLift[7]), col: "#e2e8f0" }});
       if (isPalm) {{
         annos.push({{ t: "★ 140×53×12.9mm 均匀大平配重仓 (可码 84~98 枚一角硬币)", a: cadToGL(68, -86, 5 + st.curLift[2]), p: cadToGL(-8, -96, 14 + st.curLift[2]), col: "#fbbf24" }});
       }}
       annos.push({{ t: "⑤ 6 颗 MX 机械轴 + ④ 6支柱 1.6mm 定位板", a: cadToGL(100, 0, 16 + st.curLift[5]), p: cadToGL(154, 10, 18 + st.curLift[5]), col: "#38bdf8" }});
       annos.push({{ t: "③ 5× M2×6 螺丝 + 焊好卫星轴的 PCB", a: cadToGL(130, -19, 9 + st.curLift[3]), p: cadToGL(156, -18, 10 + st.curLift[3]), col: "#34d399" }});
-      annos.push({{ t: isPalm ? "② 一体掌托底壳 (case_bottom_palmrest.stl)" : "② 紧凑底壳 (case_bottom_0deg_fdm_flat.stl)", a: cadToGL(68, isPalm?-114:-56, 6), p: cadToGL(140, isPalm?-122:-66, 2), col: "#fbbf24" }});
+      annos.push({{ t: isPalm ? "② 一体掌托底壳 (case_bottom_palmrest.stl)" : isMini ? "② 45.7° 梯形底壳 (case_bottom_mini_slope.stl)" : "② 紧凑底壳 (case_bottom_0deg_fdm_flat.stl)", a: cadToGL(68, isPalm?-114:isMini?-65:-56, 6), p: cadToGL(140, isPalm?-122:isMini?-76:-66, 2), col: "#fbbf24" }});
     }} else if (st.step === 6) {{
       annos.push({{ t: "圆形倒角 Esc 指窝 + 内套筒遮绿板", a: cadToGL(4.5, 6.0, 15.1), p: cadToGL(10, 22, 26), col: "#ff7b54" }});
       annos.push({{ t: "BOOT / RESET 双针孔 (左BOOT右RESET)", a: cadToGL(18.0, -1.8, 17.5), p: cadToGL(48, 24, 34), col: "#58a6ff" }});
       annos.push({{ t: "连续 CNC 齐平腰线 + 隐藏内卡扣", a: cadToGL(141, -18, 11.5), p: cadToGL(124, 24, 28), col: "#7ee787" }});
       if (isPalm) {{
         annos.push({{ t: "0° 一体无缝磨砂掌托 (12.9mm 均匀大平仓)", a: cadToGL(68, -88, 17.5), p: cadToGL(68, -124, 24), col: "#fbbf24" }});
+      }} else if (isMini) {{
+        annos.push({{ t: "45.7° 整面无缝小斜坡 (+15.5mm · 支持右侧刻字)", a: cadToGL(68, -65, 9.0), p: cadToGL(68, -88, 20), col: "#fbbf24" }});
       }} else {{
         annos.push({{ t: "前缘圆润防硌手大倒角 (R4.5 外圆角)", a: cadToGL(68, -56.5, 14.8), p: cadToGL(66, -68, 22), col: "#fbbf24" }});
       }}

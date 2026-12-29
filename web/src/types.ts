@@ -1,5 +1,6 @@
 export type AppMode = 'studio' | 'assembly' | 'solder' | 'inspect';
-export type Edition = 'palmrest' | 'compact';
+export type Edition = 'palmrest' | 'minislope' | 'compact';
+export type EngraveEdition = 'palmrest' | 'minislope';
 export type FinishStyle = 'matte' | 'cf' | 'satin';
 export type KeycapMaterial = 'pbt' | 'frosted' | 'clear';
 

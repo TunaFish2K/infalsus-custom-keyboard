@@ -6,12 +6,13 @@ import type {
   ColorConfig,
   Edition,
   EngraveConfig,
+  EngraveEdition,
   PartId,
   SolderRailId,
 } from './types';
 import { ASSEMBLY_RAILS, DEFAULT_COLORS, SOLDER_RAILS } from './data/parts';
 import {
-  buildEngravedPalmCover,
+  buildEngravedTopCover,
   parseCustomFont,
   type EngraveBuildResult,
 } from './lib/engraver';
@@ -45,7 +46,8 @@ function initialSolderRails(): Record<SolderRailId, number> {
 function loadInitialColorsFromHash(): { edition: Edition; colors: ColorConfig; engraveText: string } {
   try {
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const ed = params.get('ed') === 'compact' ? 'compact' : 'palmrest';
+    const rawEd = params.get('ed');
+    const ed: Edition = rawEd === 'compact' ? 'compact' : rawEd === 'minislope' ? 'minislope' : 'palmrest';
     const colors: ColorConfig = { ...DEFAULT_COLORS };
     const hexKeys: (keyof ColorConfig)[] = [
       'topCover', 'bottomCase', 'plate', 'pcbMask', 'switchStem',
@@ -98,15 +100,22 @@ export function App() {
   const [engraveBusy, setEngraveBusy] = useState(false);
   const [engraveStatus, setEngraveStatus] = useState<string | null>(null);
   const [engraveError, setEngraveError] = useState<string | null>(null);
-  const [engraveResult, setEngraveResult] = useState<EngraveBuildResult | null>(null);
+  // Keep independent engraved geometries per engravable edition so switching palmrest <-> minislope never leaks meshes!
+  const [engraveResults, setEngraveResults] = useState<Partial<Record<EngraveEdition, EngraveBuildResult>>>({});
 
-  // Dispose old GPU geometries cleanly when engraving updates
+  const activeEngraveResult: EngraveBuildResult | null =
+    edition === 'palmrest' || edition === 'minislope' ? engraveResults[edition] ?? null : null;
+
+  // Dispose old GPU geometries cleanly on unmount
   useEffect(() => {
     return () => {
-      engraveResult?.topGeometry.dispose();
-      engraveResult?.infillGeometry.dispose();
+      Object.values(engraveResults).forEach((r) => {
+        r?.topGeometry.dispose();
+        r?.infillGeometry.dispose();
+      });
     };
-  }, [engraveResult]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleColorsChange = useCallback((patch: Partial<ColorConfig>) => {
     setColors((prev) => ({ ...prev, ...patch }));
@@ -147,18 +156,23 @@ export function App() {
   }, []);
 
   const handleBuildEngrave = useCallback(async () => {
-    if (!engrave.text.trim()) return;
+    if (!engrave.text.trim() || (edition !== 'palmrest' && edition !== 'minislope')) return;
+    const targetEd: EngraveEdition = edition;
     setEngraveBusy(true);
     setEngraveError(null);
     setEngraveStatus('正在准备 3D 雕刻引擎...');
     try {
-      const res = await buildEngravedPalmCover(engrave.text, {
+      const res = await buildEngravedTopCover(targetEd, engrave.text, {
         sizeMm: engrave.sizeMm,
-        depthMm: engrave.depthMm,
+        depthMm: targetEd === 'minislope' ? Math.max(0.45, engrave.depthMm) : engrave.depthMm,
         customFont,
         onProgress: (msg) => setEngraveStatus(msg),
       });
-      setEngraveResult(res);
+      setEngraveResults((prev) => {
+        prev[targetEd]?.topGeometry.dispose();
+        prev[targetEd]?.infillGeometry.dispose();
+        return { ...prev, [targetEd]: res };
+      });
       setEngraveStatus(null);
     } catch (err) {
       setEngraveError(err instanceof Error ? err.message : String(err));
@@ -166,13 +180,22 @@ export function App() {
     } finally {
       setEngraveBusy(false);
     }
-  }, [engrave, customFont]);
+  }, [edition, engrave, customFont]);
 
   const handleClearEngrave = useCallback(() => {
-    setEngraveResult(null);
+    if (edition === 'palmrest' || edition === 'minislope') {
+      const targetEd: EngraveEdition = edition;
+      setEngraveResults((prev) => {
+        prev[targetEd]?.topGeometry.dispose();
+        prev[targetEd]?.infillGeometry.dispose();
+        const next = { ...prev };
+        delete next[targetEd];
+        return next;
+      });
+    }
     setEngraveError(null);
     setEngraveStatus(null);
-  }, []);
+  }, [edition]);
 
   const handleUploadFont = useCallback(async (file: File) => {
     try {
@@ -187,15 +210,16 @@ export function App() {
   }, []);
 
   const handleDownloadEngravedStl = useCallback(() => {
-    if (!engraveResult) return;
-    const url = URL.createObjectURL(engraveResult.stlBlob);
+    if (!activeEngraveResult) return;
+    const url = URL.createObjectURL(activeEngraveResult.stlBlob);
     const a = document.createElement('a');
     const safeName = engrave.text.trim().replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '_') || 'custom';
+    const prefix = activeEngraveResult.edition === 'minislope' ? 'top_cover_mini_slope' : 'top_cover_palmrest';
     a.href = url;
-    a.download = `top_cover_palmrest_${safeName}.stl`;
+    a.download = `${prefix}_${safeName}.stl`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, [engraveResult, engrave.text]);
+  }, [activeEngraveResult, engrave.text]);
 
   const handleCopyShare = useCallback(() => {
     const params = new URLSearchParams();
@@ -264,7 +288,7 @@ export function App() {
               onHoverRail={setActiveRail}
               onAssemblyRailChange={(id, val) => setAssemblyRails((prev) => ({ ...prev, [id]: val }))}
               onSolderRailChange={(id, val) => setSolderRails((prev) => ({ ...prev, [id]: val }))}
-              engraveResult={engraveResult}
+              engraveResult={activeEngraveResult}
             />
           </div>
 
@@ -287,7 +311,7 @@ export function App() {
           engraveStatus={engraveStatus}
           engraveError={engraveError}
           engraveBusy={engraveBusy}
-          engraveResult={engraveResult}
+          engraveResult={activeEngraveResult}
           onBuildEngrave={handleBuildEngrave}
           onClearEngrave={handleClearEngrave}
           onUploadFont={handleUploadFont}

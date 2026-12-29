@@ -57,13 +57,22 @@ SWITCHES = [
 
 ESC_CAD = (4.50, 6.00)   # SW7 (rotated 90° so 5mm span is X, 12.5mm span is Y -> >1.6mm margin to all edges!), net GP6_ESC (net_id=8)
 RP_CAD  = (22.50, 2.45)  # U1 pin-array center (shifted -0.80mm vs v1 so real RP2040-Zero top edge sits flush at y_up=+15.00 -> y_k=20.00)
-# Milled NPTH oval slot cutout beneath U1 (11.6 x 18.8 mm stadium slot -> guaranteed milled in BOTH KiCad & EasyEDA Pro 2D/3D/Gerber!)
-# Lets RP2040-Zero underside SMD components (~0.9-1.0mm tall) drop inside the 1.6mm PCB for 0.00mm flat seating without tape!
-CUT_W, CUT_H = 11.60, 18.80
-CUT_R = CUT_W / 2.0  # 5.80mm stadium end radius
+# Top-open U-notch milled directly into continuous Edge.Cuts beneath U1 (10.60 x 22.00 mm, R=1.20mm bottom corners):
+#   - 100% open to top USB-C edge (y_k=20.00 -> 42.00) so USB-side underside protruding components (measured to y_k=22.44
+#     from official Waveshare STEP!) and USB-C metal shield legs drop cleanly into open air with 0.00mm flat seating!
+#   - Single continuous outer Edge.Cuts contour -> guaranteed milled on JLCPCB / EasyEDA Pro / KiCad with zero missed slots!
+CUT_W, CUT_H = 10.60, 22.00
+CUT_R = 1.20  # bottom inner corner fillet radius (standard 1.6/2.0mm PCB milling bit friendly)
 _UX_K, _UY_K = to_kicad(RP_CAD[0], RP_CAD[1])
-CUT_X0, CUT_X1 = round(_UX_K - CUT_W / 2.0, 4), round(_UX_K + CUT_W / 2.0, 4)  # 39.70 .. 51.30
-CUT_Y0, CUT_Y1 = round(_UY_K - CUT_H / 2.0, 4), round(_UY_K + CUT_H / 2.0, 4)  # 23.15 .. 41.95
+CUT_X0, CUT_X1 = round(_UX_K - CUT_W / 2.0, 4), round(_UX_K + CUT_W / 2.0, 4)  # 40.20 .. 50.80
+CUT_Y0, CUT_Y1 = BY0, round(BY0 + CUT_H, 4)                                    # 20.00 .. 42.00
+
+# Dual-purpose PTH oblong pad geometry for U1 (18 pins @ exact lx = ±7.62mm, 2.54mm pitch, Ø1.00mm drill):
+#   - Centered standard thru_hole oval (zero offset quirks in EasyEDA Pro & KiCad!)
+#   - Supports BOTH through-hole pin-header/bare-pin soldering AND castellated edge drag-soldering (+0.42mm past ±9.00 edge)
+RP_PAD_LX = 7.62
+RP_PAD_W, RP_PAD_H = 3.60, 1.65
+RP_PAD_DRILL = 1.00
 
 MOUNT_HOLES_CAD = [
     (4.50,    -5.00),
@@ -178,7 +187,7 @@ def write_kicad_sch():
     lines.append('  (title_block')
     lines.append('    (title "In Falsus 6K+Esc Custom Rhythm Keyboard")')
     lines.append('    (rev "2.0")')
-    lines.append('    (comment 1 "RP2040-Zero Direct-Pin 7-Key (GP0..GP6) — Pure SMD Castellated + Underside Cutout")')
+    lines.append('    (comment 1 "RP2040-Zero Direct-Pin 7-Key (GP0..GP6) — Dual PTH/Castellated + Top-Open U-Notch")')
     lines.append('    (comment 2 "Standard MX 5-Pin Kailh Hotswap + 2u PCB Stabs (Clip/Screw) + 12x12x6mm Esc")')
     lines.append('  )')
 
@@ -373,30 +382,36 @@ def build_pcb():
     for nid, nname in NETS:
         out.append(f'  (net {nid} "{nname}")')
 
-    # --- Board Outline (Edge.Cuts): 139.5 x 66.0 mm rounded rectangle (R=2.5mm) ---
-    # Four straight edges + four 90-degree arcs
-    out.append(f'  (gr_line (start {BX0+BR:.4f} {BY0:.4f}) (end {BX1-BR:.4f} {BY0:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
-    out.append(f'  (gr_line (start {BX1:.4f} {BY0+BR:.4f}) (end {BX1:.4f} {BY1-BR:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
-    out.append(f'  (gr_line (start {BX1-BR:.4f} {BY1:.4f}) (end {BX0+BR:.4f} {BY1:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
-    out.append(f'  (gr_line (start {BX0:.4f} {BY1-BR:.4f}) (end {BX0:.4f} {BY0+BR:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
-
+    # --- Board Outline (Edge.Cuts): 139.5 x 66.0 mm rounded rectangle (R=2.5mm) + Top-Open U-Notch under U1! ---
     def add_arc_corner(cx, cy, a0, a1, r=BR):
-        # KiCad gr_arc uses start, mid, end
         am = 0.5 * (a0 + a1)
         sx, sy = cx + r * math.cos(a0), cy + r * math.sin(a0)
         mx, my = cx + r * math.cos(am), cy + r * math.sin(am)
         ex, ey = cx + r * math.cos(a1), cy + r * math.sin(a1)
         out.append(f'  (gr_arc (start {sx:.4f} {sy:.4f}) (mid {mx:.4f} {my:.4f}) (end {ex:.4f} {ey:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
 
+    # Top edge split by continuous top-open U-notch (CUT_X0..CUT_X1, BY0..CUT_Y1, R=CUT_R bottom inner fillets)
+    out.append(f'  (gr_line (start {BX0+BR:.4f} {BY0:.4f}) (end {CUT_X0:.4f} {BY0:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+    out.append(f'  (gr_line (start {CUT_X0:.4f} {BY0:.4f}) (end {CUT_X0:.4f} {CUT_Y1-CUT_R:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+    add_arc_corner(CUT_X0 + CUT_R, CUT_Y1 - CUT_R, math.pi, math.pi / 2, r=CUT_R)
+    out.append(f'  (gr_line (start {CUT_X0+CUT_R:.4f} {CUT_Y1:.4f}) (end {CUT_X1-CUT_R:.4f} {CUT_Y1:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+    add_arc_corner(CUT_X1 - CUT_R, CUT_Y1 - CUT_R, math.pi / 2, 0.0, r=CUT_R)
+    out.append(f'  (gr_line (start {CUT_X1:.4f} {CUT_Y1-CUT_R:.4f}) (end {CUT_X1:.4f} {BY0:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+    out.append(f'  (gr_line (start {CUT_X1:.4f} {BY0:.4f}) (end {BX1-BR:.4f} {BY0:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+    # Right, Bottom, Left outer edges + 4 outer R2.5 corner arcs
+    out.append(f'  (gr_line (start {BX1:.4f} {BY0+BR:.4f}) (end {BX1:.4f} {BY1-BR:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+    out.append(f'  (gr_line (start {BX1-BR:.4f} {BY1:.4f}) (end {BX0+BR:.4f} {BY1:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+    out.append(f'  (gr_line (start {BX0:.4f} {BY1-BR:.4f}) (end {BX0:.4f} {BY0+BR:.4f}) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "{uid()}"))')
+
     add_arc_corner(BX1 - BR, BY0 + BR, -math.pi/2, 0.0)
     add_arc_corner(BX1 - BR, BY1 - BR, 0.0, math.pi/2)
     add_arc_corner(BX0 + BR, BY1 - BR, math.pi/2, math.pi)
     add_arc_corner(BX0 + BR, BY0 + BR, math.pi, 3*math.pi/2)
 
-    # Board Silkscreen Title & Markers (centered in clear span X=30..88.5 between bottom-left & bottom-mid M2 holes)
+    # Board Silkscreen Title & Markers (all placed cleanly on solid FR4 — zero silkscreen over milled U-notch!)
     out.append(f'  (gr_text "TunaFish2K/infalsus-custom-keyboard" (at {BX0+39.25:.2f} {BY1-5.0:.2f}) (layer "F.SilkS") (effects (font (size 1.3 1.3) (thickness 0.22))) (tstamp "{uid()}"))')
     out.append(f'  (gr_text "TunaFish2K/infalsus-custom-keyboard:v2" (at {BX0+39.25:.2f} {BY1-5.0:.2f}) (layer "B.SilkS") (effects (font (size 1.25 1.25) (thickness 0.21)) (justify mirror)) (tstamp "{uid()}"))')
-    out.append(f'  (gr_text "USB-C ^" (at {OX+22.50:.2f} {BY0+1.45:.2f}) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.18))) (tstamp "{uid()}"))')
+    out.append(f'  (gr_text "USB-C ^" (at {OX+22.50:.2f} {CUT_Y1+3.20:.2f}) (layer "F.SilkS") (effects (font (size 0.95 0.95) (thickness 0.16))) (tstamp "{uid()}"))')
 
     def fp_rect_lines(x0, y0, x1, y1, layer="F.SilkS", w=0.15):
         return "\n".join([
@@ -433,12 +448,12 @@ def build_pcb():
   )''')
         pads_record.append(dict(ref=f"H{i}", pad="", net=0, x=kx, y=ky, w=2.2, h=2.2, drill=2.2, layers={"F.Cu", "B.Cu"}, kind="npth"))
 
-    # --- U1: Waveshare RP2040-Zero (18.0 x 23.5 mm) — v2 Pure F.Cu SMD Castellated Footprint ---
+    # --- U1: Waveshare RP2040-Zero (18.0 x 23.5 mm) — Dual-Purpose PTH + Castellated Footprint ---
     # Physical board spans y_k: 20.00..43.50 (local y = -12.55..+10.95 around pin-array center uy = 32.55 mm).
-    # Pin 1 (5V) & Pin 23 (GP0) sit at y_k = 22.39 mm (2.39mm from top edge, matching real hardware!).
-    # Pin 9 (GP14) & Pin 15 (GP8) sit at y_k = 42.71 mm.
-    # Pure F.Cu SMD pads (2.50 x 1.65 mm at lx = ±8.75 mm -> spanning ±7.50 .. ±10.00 mm) extend 1.00 mm OUTSIDE
-    # the ±9.00 mm castellated board edges for effortless flat drag-soldering, paired with the 11.6 x 17.5 mm cutout below.
+    # 18x Standard centered thru_hole oval pads (3.60 x 1.65 mm, Ø1.00mm drill @ exact lx = ±7.62 mm):
+    #   - Supports pin-header / bare-pin through-hole soldering (ideal for pointed tips & lead-free solder!)
+    #   - Extends +0.42mm outside ±9.00mm board edge for castellated edge soldering too!
+    #   - Paired with continuous 10.60 x 22.00 mm top-open U-notch in Edge.Cuts (0.52mm pad-to-edge margin!)
     ux, uy = to_kicad(RP_CAD[0], RP_CAD[1])  # (45.50, 32.55)
     u1_pin_coords = {}  # pin_name -> (abs_x, abs_y)
 
@@ -465,30 +480,28 @@ def build_pcb():
         '    (fp_text value "RP2040-Zero" (at 0 12.2) (layer "F.Fab") (effects (font (size 1.0 1.0) (thickness 0.15))))',
         fp_rect_lines(-9.0, -12.55, 9.0, 10.95, "F.Fab", 0.15),
         fp_rect_lines(-4.5, -13.30, 4.5, -6.30, "F.Fab", 0.15),
-        # Crisp F.SilkS alignment line at bottom of RP2040-Zero (clear of all SMD pads & milled slot!)
-        '    (fp_line (start -6.5 10.95) (end 6.5 10.95) (stroke (width 0.18) (type solid)) (layer "F.SilkS"))',
-        '    (fp_text user "RP2040-Zero" (at 0 10.2) (layer "F.SilkS") (effects (font (size 0.8 0.8) (thickness 0.14))))',
-        # Native NPTH Oval Slot (11.60 x 18.80 mm) — guarantees 100% milled thru-hole in BOTH KiCad & EasyEDA Pro 2D/3D/Gerber!
-        f'    (pad "" np_thru_hole oval (at 0 0) (size {CUT_W:.2f} {CUT_H:.2f}) (drill oval {CUT_W:.2f} {CUT_H:.2f}) (layers "*.Cu" "*.Mask"))',
+        # Crisp F.SilkS bottom alignment line (y_k=43.50, cleanly 1.50mm below U-notch bottom y_k=42.00!)
+        '    (fp_line (start -5.2 10.95) (end 5.2 10.95) (stroke (width 0.18) (type solid)) (layer "F.SilkS"))',
+        '    (fp_text user "RP2040-Zero" (at 0 10.25) (layer "F.SilkS") (effects (font (size 0.75 0.75) (thickness 0.13))))',
     ]
     for idx, (pnum, pname, nid) in enumerate(left_pin_defs):
         ly = round(-10.16 + idx * 2.54, 4)
-        lx = -8.75
+        lx = -RP_PAD_LX
         ax, ay = round(ux + lx, 4), round(uy + ly, 4)
         u1_pin_coords[pname] = (ax, ay)
         net_str = f' (net {nid} "{NETS[nid][1]}")' if nid else ''
-        rp_lines.append(f'    (pad "{pnum}" smd roundrect (at {lx:.4f} {ly:.4f}) (size 2.50 1.65) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.15){net_str})')
-        rp_lines.append(f'    (fp_text user "{pname}" (at {lx-1.60:.2f} {ly:.2f}) (layer "F.Fab") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify right)))')
-        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=2.50, h=1.65, drill=0.0, layers={"F.Cu"}, kind="smd"))
+        rp_lines.append(f'    (pad "{pnum}" thru_hole oval (at {lx:.4f} {ly:.4f}) (size {RP_PAD_W:.2f} {RP_PAD_H:.2f}) (drill {RP_PAD_DRILL:.2f}) (layers "*.Cu" "*.Mask"){net_str})')
+        rp_lines.append(f'    (fp_text user "{pname}" (at {lx-2.10:.2f} {ly:.2f}) (layer "F.Fab") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify right)))')
+        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=RP_PAD_W, h=RP_PAD_H, drill=RP_PAD_DRILL, layers={"F.Cu", "B.Cu"}, kind="tht_oval"))
     for idx, (pnum, pname, nid) in enumerate(right_pin_defs):
         ly = round(-10.16 + idx * 2.54, 4)
-        lx = 8.75
+        lx = RP_PAD_LX
         ax, ay = round(ux + lx, 4), round(uy + ly, 4)
         u1_pin_coords[pname] = (ax, ay)
         net_str = f' (net {nid} "{NETS[nid][1]}")' if nid else ''
-        rp_lines.append(f'    (pad "{pnum}" smd roundrect (at {lx:.4f} {ly:.4f}) (size 2.50 1.65) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.15){net_str})')
-        rp_lines.append(f'    (fp_text user "{pname}" (at {lx+1.60:.2f} {ly:.2f}) (layer "F.Fab") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify left)))')
-        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=2.50, h=1.65, drill=0.0, layers={"F.Cu"}, kind="smd"))
+        rp_lines.append(f'    (pad "{pnum}" thru_hole oval (at {lx:.4f} {ly:.4f}) (size {RP_PAD_W:.2f} {RP_PAD_H:.2f}) (drill {RP_PAD_DRILL:.2f}) (layers "*.Cu" "*.Mask"){net_str})')
+        rp_lines.append(f'    (fp_text user "{pname}" (at {lx+2.10:.2f} {ly:.2f}) (layer "F.Fab") (effects (font (size 0.65 0.65) (thickness 0.12)) (justify left)))')
+        pads_record.append(dict(ref="U1", pad=pnum, net=nid, x=ax, y=ay, w=RP_PAD_W, h=RP_PAD_H, drill=RP_PAD_DRILL, layers={"F.Cu", "B.Cu"}, kind="tht_oval"))
     rp_lines.append('  )')
     out.append("\n".join(rp_lines))
 
@@ -684,15 +697,13 @@ def build_pcb():
     #                       - SW6 Pad1: (122.60, 70.56)
     #                     - All of them are connected by BOTH explicit thick `0.50 mm` GND tracks on **B.Cu** AND a full **B.Cu GND copper pour zone**!
 
-    # Emit ALL 7 Signal Routes (v2: 0 crossings, 0 cutout intrusion, 100% verified!)
-    # GP0_LSHIFT (U1 F.Cu SMD -> via outside RP2040-Zero -> B.Cu down clear of cutout -> SW1 Pad 2)
-    add_track("GP0_LSHIFT", "F.Cu", [u1_pin_coords["GP0"], (56.60, 22.39)], width=0.35)
-    add_via("GP0_LSHIFT", 56.60, 22.39)
+    # Emit ALL 7 Signal Routes (v2.1: U1 PTH + Top-Open U-Notch — 0 crossings, 0 cutout intrusion, saves 2 vias!)
+    # GP0_LSHIFT (U1 Pin 23 is now PTH -> direct B.Cu down clear corridor x=55.78 between U1 right pads 54.92 & SW2 Pad1 56.63 -> SW1 Pad 2!)
     add_track("GP0_LSHIFT", "B.Cu", [
-        (56.60, 22.39),
-        (52.60, 22.39),
-        (52.60, 46.00),
-        (sw_pad_coords["SW1"][2][0], 47.68),
+        u1_pin_coords["GP0"],
+        (55.78, 22.39),
+        (55.78, 44.60),
+        (sw_pad_coords["SW1"][2][0], 46.80),
         sw_pad_coords["SW1"][2],
     ], width=0.35)
 
@@ -705,11 +716,12 @@ def build_pcb():
     add_via("GP1_A", 74.80, 29.92)
     add_track("GP1_A", "B.Cu", [(74.80, 29.92), sw_pad_coords["SW2"][2]], width=0.35)
 
-    # GP2_S (F.Cu -> via -> B.Cu) — vertical bus x = 59.05, 58.15, 57.25, 56.35 (0.60mm track-to-track, >=0.70mm to pads/holes!)
+    # GP2_S..GP6_ESC vertical bus on F.Cu: x = 59.15, 58.30, 57.45, 56.60, 55.75
+    # (0.55mm track-to-track clearance, >=0.65mm to U1 right pads 54.92 & SW2 5-pin hole 59.93!)
     add_track("GP2_S", "F.Cu", [
         u1_pin_coords["GP2"],
-        (59.05, 27.47),
-        (59.05, 39.60),
+        (59.15, 27.47),
+        (59.15, 39.60),
         (93.85, 39.60),
         (93.85, 29.92),
     ], width=0.30)
@@ -719,8 +731,8 @@ def build_pcb():
     # GP3_D (F.Cu -> via -> B.Cu)
     add_track("GP3_D", "F.Cu", [
         u1_pin_coords["GP3"],
-        (58.15, 30.01),
-        (58.15, 40.80),
+        (58.30, 30.01),
+        (58.30, 40.80),
         (112.90, 40.80),
         (112.90, 29.92),
     ], width=0.30)
@@ -730,8 +742,8 @@ def build_pcb():
     # GP4_F (F.Cu -> via -> B.Cu)
     add_track("GP4_F", "F.Cu", [
         u1_pin_coords["GP4"],
-        (57.25, 32.55),
-        (57.25, 42.00),
+        (57.45, 32.55),
+        (57.45, 42.00),
         (131.95, 42.00),
         (131.95, 29.92),
     ], width=0.30)
@@ -741,35 +753,32 @@ def build_pcb():
     # GP5_SPACE (F.Cu -> via -> B.Cu) — clears SW1.STAB top (45.54mm) by >2mm!
     add_track("GP5_SPACE", "F.Cu", [
         u1_pin_coords["GP5"],
-        (56.35, 35.09),
-        (56.35, 43.20),
+        (56.60, 35.09),
+        (56.60, 43.20),
         (136.65, 43.20),
         (136.65, 63.00),
     ], width=0.30)
     add_via("GP5_SPACE", 136.65, 63.00)
     add_track("GP5_SPACE", "B.Cu", [(136.65, 63.00), sw_pad_coords["SW6"][2]], width=0.35)
 
-    # GP6_ESC (F.Cu) — clean route around right & bottom of U1 cutout (x=52.20, y=44.45) to SW7 Pad2 (30.00, 35.25)
+    # GP6_ESC (F.Cu) — exits right of U1 Pin 17 to x=55.75 (0.68mm clear of U1 right pads!), routes under U1 to SW7 Pad2
     add_track("GP6_ESC", "F.Cu", [
         u1_pin_coords["GP6"],
-        (52.20, 37.63),
-        (52.20, 44.45),
-        (33.50, 44.45),
+        (55.75, 37.63),
+        (55.75, 44.50),
+        (33.50, 44.50),
         (33.50, 35.25),
         sw_pad_coords["SW7"][2],
     ], width=0.30)
 
-    # Explicit GND Backbone Tracks (U1 Pin 2 F.Cu -> via -> 0.50mm B.Cu backbone clear of cutout)
-    gnd_u1 = u1_pin_coords["GND"]  # (36.75, 24.93) on F.Cu
-    add_track("GND", "F.Cu", [gnd_u1, (34.20, 24.93)], width=0.45)
-    add_via("GND", 34.20, 24.93)
+    # Explicit GND Backbone Tracks (U1 Pin 2 is now PTH -> direct B.Cu left to x=34.00, ZERO via needed!)
+    gnd_u1 = u1_pin_coords["GND"]  # (37.88, 24.93) PTH
+    # Branch A: GND Pin 2 -> SW7 Pad 1 (25.00, 22.75) on B.Cu
+    add_track("GND", "B.Cu", [gnd_u1, (34.00, 24.93), (34.00, 25.80), (25.00, 25.80), sw_pad_coords["SW7"][1]], width=0.45)
 
-    # Branch A: GND via (34.20, 24.93) -> SW7 Pad 1 (25.00, 22.75) on B.Cu
-    add_track("GND", "B.Cu", [(34.20, 24.93), (34.20, 25.80), (25.00, 25.80), sw_pad_coords["SW7"][1]], width=0.45)
-
-    # Branch B: GND via (34.20, 24.93) -> straight down x=36.67 on B.Cu (2.78mm left of cutout!) -> SW1 Pad 1
+    # Branch B: GND Pin 2 -> down x=34.00 on B.Cu (1.83mm left of U1 left PTH pads 36.08!) -> under U1 -> SW1 Pad 1
     sw1_p1 = sw_pad_coords["SW1"][1]
-    add_track("GND", "B.Cu", [(34.20, 24.93), (sw1_p1[0], 24.93), sw1_p1], width=0.50)
+    add_track("GND", "B.Cu", [(34.00, 25.80), (34.00, 44.40), (sw1_p1[0], 46.20), sw1_p1], width=0.50)
 
     # Branch C: Bottom GND bus on B.Cu from SW1 Pad 1 to SW6 Space Pad 1
     add_track("GND", "B.Cu", [sw1_p1, (sw1_p1[0], 70.56), sw_pad_coords["SW6"][1]], width=0.50)
@@ -869,7 +878,7 @@ def run_drc(pads, tracks, vias):
                 continue
             if p["net"] == t["net"] and p["net"] != 0:
                 continue
-            if p["kind"] == "smd":
+            if p["kind"] in ("smd", "tht_oval"):
                 d = seg_aabb_dist(t["x1"], t["y1"], t["x2"], t["y2"],
                                   p["x"] - 0.5 * p["w"], p["y"] - 0.5 * p["h"],
                                   p["x"] + 0.5 * p["w"], p["y"] + 0.5 * p["h"])
@@ -886,7 +895,7 @@ def run_drc(pads, tracks, vias):
         for p in pads:
             if p["net"] == v["net"] and p["net"] != 0:
                 continue
-            if p["kind"] == "smd":
+            if p["kind"] in ("smd", "tht_oval"):
                 dx = max(0.0, abs(v["x"] - p["x"]) - 0.5 * p["w"])
                 dy = max(0.0, abs(v["y"] - p["y"]) - 0.5 * p["h"])
                 clr = math.hypot(dx, dy) - 0.5 * v["size"]
@@ -912,8 +921,13 @@ def run_drc(pads, tracks, vias):
                 continue
             if p1["ref"] == p2["ref"]:
                 continue  # intra-footprint clearances are verified by datasheet
-            d = math.hypot(p1["x"] - p2["x"], p1["y"] - p2["y"])
-            clr = d - 0.5 * max(p1["w"], p1["h"]) - 0.5 * max(p2["w"], p2["h"])
+            if p1["kind"] in ("smd", "tht_oval") and p2["kind"] in ("smd", "tht_oval"):
+                dx = max(0.0, abs(p1["x"] - p2["x"]) - 0.5 * (p1["w"] + p2["w"]))
+                dy = max(0.0, abs(p1["y"] - p2["y"]) - 0.5 * (p1["h"] + p2["h"]))
+                clr = math.hypot(dx, dy)
+            else:
+                d = math.hypot(p1["x"] - p2["x"], p1["y"] - p2["y"])
+                clr = d - 0.5 * max(p1["w"], p1["h"]) - 0.5 * max(p2["w"], p2["h"])
             if clr < 0.20:
                 errors.append(f"PAD-PAD: {p1['ref']}.{p1['pad']} vs {p2['ref']}.{p2['pad']} clr={clr:.3f}mm")
 
@@ -1020,12 +1034,12 @@ def write_verification_svg(pads, tracks, vias):
         svg.append(f'<rect x="{kx-7:.2f}" y="{ky-7:.2f}" width="14" height="14" fill="none" stroke="#cbd5e1" stroke-width="0.2" opacity="0.7"/>')
         svg.append(f'<text x="{kx:.2f}" y="{ky+5.5:.2f}" font-family="sans-serif" font-size="2.2" fill="#e2e8f0" text-anchor="middle">{ref} {label}</text>')
 
-    # RP2040-Zero & Esc outlines + U1 milled cutout window
+    # RP2040-Zero & Esc outlines + U1 Top-Open U-Notch
     ux, uy = to_kicad(RP_CAD[0], RP_CAD[1])
-    svg.append(f'<rect x="{CUT_X0:.2f}" y="{CUT_Y0:.2f}" width="{CUT_W:.2f}" height="{CUT_H:.2f}" rx="{CUT_R:.2f}" fill="#0d1117" stroke="#facc15" stroke-width="0.30"/>')
+    svg.append(f'<path d="M {CUT_X0:.2f} {BY0-0.5:.2f} L {CUT_X0:.2f} {CUT_Y1-CUT_R:.2f} A {CUT_R:.2f} {CUT_R:.2f} 0 0 0 {CUT_X0+CUT_R:.2f} {CUT_Y1:.2f} L {CUT_X1-CUT_R:.2f} {CUT_Y1:.2f} A {CUT_R:.2f} {CUT_R:.2f} 0 0 0 {CUT_X1:.2f} {CUT_Y1-CUT_R:.2f} L {CUT_X1:.2f} {BY0-0.5:.2f} Z" fill="#0d1117" stroke="#facc15" stroke-width="0.32"/>')
     svg.append(f'<rect x="{ux-9:.2f}" y="{uy-12.55:.2f}" width="18" height="23.5" fill="rgba(30,64,120,0.22)" stroke="#60a5fa" stroke-width="0.25"/>')
     svg.append(f'<text x="{ux:.2f}" y="{uy+0.8:.2f}" font-family="sans-serif" font-size="1.9" fill="#93c5fd" text-anchor="middle">RP2040-Zero</text>')
-    svg.append(f'<text x="{ux:.2f}" y="{uy+3.2:.2f}" font-family="sans-serif" font-size="1.5" fill="#facc15" text-anchor="middle">CUTOUT {CUT_W:.1f}x{CUT_H:.1f}</text>')
+    svg.append(f'<text x="{ux:.2f}" y="{uy+3.2:.2f}" font-family="sans-serif" font-size="1.45" fill="#facc15" text-anchor="middle">U-NOTCH {CUT_W:.1f}x{CUT_H:.1f}</text>')
     ex, ey = to_kicad(ESC_CAD[0], ESC_CAD[1])
     svg.append(f'<rect x="{ex-6:.2f}" y="{ey-6:.2f}" width="12" height="12" fill="rgba(180,60,40,0.25)" stroke="#fb923c" stroke-width="0.25"/>')
     svg.append(f'<text x="{ex:.2f}" y="{ey+0.8:.2f}" font-family="sans-serif" font-size="2.0" fill="#fdba74" text-anchor="middle">Esc</text>')
@@ -1046,6 +1060,9 @@ def write_verification_svg(pads, tracks, vias):
                 svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" rx="0.25" fill="#f59e0b" stroke="#fef08a" stroke-width="0.12"/>')
             else:
                 svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" fill="#3b82f6" stroke="#bfdbfe" stroke-width="0.15"/>')
+        elif p["kind"] == "tht_oval":
+            svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" rx="{p["h"]/2:.3f}" fill="#eab308" stroke="#fef08a" stroke-width="0.12"/>')
+            svg.append(f'<circle cx="{p["x"]:.3f}" cy="{p["y"]:.3f}" r="{p["drill"]/2:.3f}" fill="#0d1117"/>')
         else:  # tht
             svg.append(f'<rect x="{p["x"]-p["w"]/2:.3f}" y="{p["y"]-p["h"]/2:.3f}" width="{p["w"]:.3f}" height="{p["h"]:.3f}" rx="0.6" fill="#eab308" stroke="#fef08a" stroke-width="0.12"/>')
             svg.append(f'<circle cx="{p["x"]:.3f}" cy="{p["y"]:.3f}" r="{p["drill"]/2:.3f}" fill="#0d1117"/>')

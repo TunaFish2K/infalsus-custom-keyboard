@@ -28,7 +28,9 @@ for d in (MOD_DIR, STL_PUB, TEX_DIR):
     os.makedirs(d, exist_ok=True)
 
 sys.path.insert(0, os.path.join(ROOT, "cad"))
+sys.path.insert(0, os.path.join(ROOT, "eda"))
 import generate_cad as cad  # noqa: E402
+import generate_kicad as eda  # noqa: E402
 
 U = 19.05
 
@@ -106,34 +108,42 @@ def sweep_wire_3d(pts, r, segs=12):
 
 # ==================== 1. REAL ENCLOSURE & PLATE MODELS ====================
 def build_enclosure_assets():
-    print("\n[1/7] Exporting real v2 enclosure & plate STLs + GLBs...")
+    print("\n[1/7] Exporting real v2 enclosure & plate STLs + GLBs (Compact / Palm-Rest / Mini-Slope)...")
     stl_files = [
         "case_bottom_0deg_fdm_flat.stl",
         "case_bottom_palmrest.stl",
+        "case_bottom_mini_slope.stl",
         "plate_1.6mm_pla.stl",
         "top_cover_pla.stl",
         "top_cover_palmrest.stl",
+        "top_cover_mini_slope.stl",
     ]
     for fn in stl_files:
         shutil.copy2(os.path.join(STL_SRC, fn), os.path.join(STL_PUB, fn))
 
-    # Convert to exact assembly-space GLBs!
+    # Convert to exact assembly-space GLBs directly from single-source CAD constants!
     bot_c = load_stl_manifold(os.path.join(STL_SRC, "case_bottom_0deg_fdm_flat.stl"))
     bot_p = load_stl_manifold(os.path.join(STL_SRC, "case_bottom_palmrest.stl"))
-    plate = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "plate_1.6mm_pla.stl")), -50.75, 14.75, 14.05)
-    top_c = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_pla.stl")), -57.5, 20.0, 17.50)
-    top_p = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_palmrest.stl")), -115.0, 20.0, 17.50)
+    bot_m = load_stl_manifold(os.path.join(STL_SRC, "case_bottom_mini_slope.stl"))
+    plate = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "plate_1.6mm_pla.stl")), cad.PCB_Y0 + 0.25, cad.PCB_Y1 - 0.25, 14.10)
+    top_c = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_pla.stl")), cad.OUT_Y0, cad.OUT_Y1, cad.Z_TOP)
+    top_p = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_palmrest.stl")), cad.PALM_Y0, cad.OUT_Y1, cad.Z_TOP)
+    top_m = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_mini_slope.stl")), cad.MINI_Y_NOSE, cad.OUT_Y1, cad.Z_TOP)
 
     export_scene_glb([("case_bottom_compact", m3d_to_trimesh(bot_c, (38, 42, 50, 255), 0.05, 0.52, "case_bottom"))],
                      os.path.join(MOD_DIR, "case_bottom_compact.glb"))
     export_scene_glb([("case_bottom_palmrest", m3d_to_trimesh(bot_p, (38, 42, 50, 255), 0.05, 0.52, "case_bottom"))],
                      os.path.join(MOD_DIR, "case_bottom_palmrest.glb"))
+    export_scene_glb([("case_bottom_mini_slope", m3d_to_trimesh(bot_m, (38, 42, 50, 255), 0.05, 0.52, "case_bottom"))],
+                     os.path.join(MOD_DIR, "case_bottom_mini_slope.glb"))
     export_scene_glb([("plate", m3d_to_trimesh(plate, (226, 232, 240, 255), 0.04, 0.48, "plate"))],
                      os.path.join(MOD_DIR, "plate.glb"))
     export_scene_glb([("top_cover_compact", m3d_to_trimesh(top_c, (52, 58, 68, 255), 0.05, 0.50, "top_cover"))],
                      os.path.join(MOD_DIR, "top_cover_compact.glb"))
     export_scene_glb([("top_cover_palmrest", m3d_to_trimesh(top_p, (52, 58, 68, 255), 0.05, 0.50, "top_cover"))],
                      os.path.join(MOD_DIR, "top_cover_palmrest.glb"))
+    export_scene_glb([("top_cover_mini_slope", m3d_to_trimesh(top_m, (52, 58, 68, 255), 0.05, 0.50, "top_cover"))],
+                     os.path.join(MOD_DIR, "top_cover_mini_slope.glb"))
 
 
 # ==================== 2. OFFICIAL WAVESHARE RP2040-ZERO STEP -> GLB ====================
@@ -142,8 +152,15 @@ def build_rp2040_asset():
     stp_path = "/tmp/RP2040_Zero.stp"
     out_glb = os.path.join(MOD_DIR, "rp2040_zero.glb")
     if not os.path.isfile(stp_path):
-        print("  WARNING: /tmp/RP2040_Zero.stp not found; skipping (keeping existing GLB if any).")
+        print("  INFO: /tmp/RP2040_Zero.stp not found; keeping existing rp2040_zero.glb.")
         return
+    try:
+        import cascadio  # noqa: F401
+    except ImportError:
+        if os.path.isfile(out_glb):
+            print("  INFO: cascadio not installed; keeping existing rp2040_zero.glb.")
+            return
+        raise
 
     scene = trimesh.load(stp_path, tol_linear=0.14, tol_angular=0.55)
     # In Waveshare RP2040_Zero.stp (meters -> ×1000 mm):
@@ -229,15 +246,19 @@ def build_rp2040_asset():
     export_scene_glb(parts, out_glb)
 
 
-# ==================== 3. REAL V2 PCB (WITH MILLED SLOT + ALL DRILLS + PADS + SILKSCREEN) ====================
+# ==================== 3. REAL V2 PCB (SINGLE-SOURCE FROM eda/generate_kicad.py!) ====================
 def build_pcb_assets():
-    print("\n[3/7] Building real v2 PCB GLB (with 11.6x18.8mm milled slot, 54 real drills, pads & silkscreen PNGs)...")
+    print(f"\n[3/7] Building real v2 PCB GLB ({eda.CUT_W:.1f}x{eda.CUT_H:.1f}mm top-open U-notch + 18x Ø{eda.RP_PAD_DRILL:.1f}mm dual PTH pads)...")
     # PCB in CAD coords: X = -3.00..136.50, Y = -51.00..15.00, Z = 0.00..1.60 (placed at Z_PCB_BOT=7.50 in assembly)
-    board = cad.extrude_poly(cad.rounded_rect_pts(-3.00, -51.00, 136.50, 15.00, 2.50, segs=12), 0.0, 1.60)
+    board = cad.extrude_poly(cad.rounded_rect_pts(cad.PCB_X0, cad.PCB_Y0, cad.PCB_X1, cad.PCB_Y1, cad.PCB_R, segs=12), 0.0, 1.60)
 
-    # Cut REAL 11.60 x 18.80 mm NPTH stadium milled slot centered at RP_CAD (22.50, 2.45)!
-    slot_cs = capsule_2d(22.50, 2.45 - 3.60, 22.50, 2.45 + 3.60, 5.80, segs=32)
-    board = board - m3d.Manifold.extrude(slot_cs, 2.4).translate([0, 0, -0.4])
+    # Cut REAL top-open U-notch directly from eda/generate_kicad.py constants!
+    ux, uy = eda.RP_CAD
+    notch_x0 = ux - eda.CUT_W / 2.0
+    notch_x1 = ux + eda.CUT_W / 2.0
+    notch_y_bot = cad.PCB_Y1 - eda.CUT_H  # 15.00 - 22.00 = -7.00 mm
+    notch_poly = cad.rounded_rect_pts_2r(notch_x0, notch_y_bot, notch_x1, cad.PCB_Y1 + 2.0, eda.CUT_R, 0.2, segs=10)
+    board = board - cad.extrude_poly(notch_poly, -0.4, 2.0)
 
     # Cut 5x M2 holes (Ø2.2)
     for mx, my in cad.MOUNT_HOLES:
@@ -267,13 +288,21 @@ def build_pcb_assets():
             ring = cyl(ex + dx, ey + dy, -0.05, 1.65, 1.15, 1.15, segs=18) - cyl(ex + dx, ey + dy, -0.2, 1.8, 0.65, 0.65, segs=16)
             pad_solids.append(ring)
 
-    # 18x Pure F.Cu extended SMD castellated pads (2.50 x 1.65 mm at lx = ±8.75 around RP_CAD=(22.50, 2.45))
-    ux, uy = 22.50, 2.45
+    # 18x Dual-Purpose PTH Oblong Pads directly from eda/generate_kicad.py (Ø1.00mm drill @ ±7.62mm, 3.60x1.65mm copper!)
+    dr_r = eda.RP_PAD_DRILL / 2.0
+    ov_r = eda.RP_PAD_H / 2.0
+    ov_dx = max(0.0, (eda.RP_PAD_W - eda.RP_PAD_H) / 2.0)
     for side in (-1, 1):
-        px = ux + side * 8.75
+        px = ux + side * eda.RP_PAD_LX
         for i in range(9):
             py = uy + 10.16 - i * 2.54
-            pad_solids.append(box(px - 1.25, py - 0.825, 1.58, px + 1.25, py + 0.825, 1.67))
+            hole = cyl(px, py, -0.4, 2.0, dr_r, dr_r, segs=16)
+            board = board - hole
+            pad_cs = capsule_2d(px - ov_dx, py, px + ov_dx, py, ov_r, segs=14)
+            top_pad = m3d.Manifold.extrude(pad_cs, 0.08).translate([0, 0, 1.58])
+            bot_pad = m3d.Manifold.extrude(pad_cs, 0.08).translate([0, 0, -0.06])
+            barrel  = cyl(px, py, -0.05, 1.65, dr_r + 0.14, dr_r + 0.14, segs=16)
+            pad_solids.append((top_pad + bot_pad + barrel) - hole)
 
     pads_union = pad_solids[0]
     for ps in pad_solids[1:]:
@@ -284,49 +313,50 @@ def build_pcb_assets():
         ("pcb_pads", m3d_to_trimesh(pads_union, (216, 182, 86, 255), 0.90, 0.24, "pcb_pads")),
     ], os.path.join(MOD_DIR, "pcb_v2.glb"))
 
-    # Render crisp 2048x968 transparent silkscreen + trace overlay PNGs for Top & Bottom faces!
+    # Render crisp 2232x1056 transparent silkscreen overlay PNGs for Top & Bottom faces!
     W_MM, H_MM = 139.50, 66.00
     PX = 16  # 16 px/mm -> 2232 x 1056
     IW, IH = int(round(W_MM * PX)), int(round(H_MM * PX))
 
     def to_top_px(x, y):
-        return (int(round((x - (-3.00)) * PX)), int(round((15.00 - y) * PX)))
+        return (int(round((x - cad.PCB_X0) * PX)), int(round((cad.PCB_Y1 - y) * PX)))
 
     def to_bot_px(x, y):
-        # Bottom texture mapped onto bottom plane looking from -Z (so X is mirrored if viewed from bottom, wait:
-        # in Three.js PlaneGeometry rotated X=180 deg, U goes left->right (+X), V goes top->bottom (+Y down)!
-        # Let's draw in normal (x, y) coords matching PlaneGeometry facing -Z rotated Y=180 -> x mirrored!
-        return (int(round((136.50 - x) * PX)), int(round((15.00 - y) * PX)))
+        return (int(round((cad.PCB_X1 - x) * PX)), int(round((cad.PCB_Y1 - y) * PX)))
 
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    if not os.path.isfile(font_path):
-        font_path = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
-    f_sm = ImageFont.truetype(font_path, 22)
-    f_md = ImageFont.truetype(font_path, 28)
-    f_xs = ImageFont.truetype(font_path, 16)
+    font_candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        os.path.join(PUB_DIR, "fonts", "latin-bold.ttf"),
+    ]
+    font_path = next((fp for fp in font_candidates if os.path.isfile(fp)), None)
+    if font_path:
+        f_sm = ImageFont.truetype(font_path, 22)
+        f_md = ImageFont.truetype(font_path, 28)
+        f_xs = ImageFont.truetype(font_path, 16)
+    else:
+        f_sm = f_md = f_xs = ImageFont.load_default()
 
     # TOP SILKSCREEN PNG
     im_t = Image.new("RGBA", (IW, IH), (0, 0, 0, 0))
     dt = ImageDraw.Draw(im_t)
-    # Switch outlines & labels
     for cx, cy, u_w, has_stab, name in cad.KEYS:
         p0 = to_top_px(cx - 7.0, cy + 7.0)
         p1 = to_top_px(cx + 7.0, cy - 7.0)
         dt.rectangle([p0, p1], outline=(245, 248, 252, 230), width=3)
         tx, ty = to_top_px(cx, cy - 8.4)
         dt.text((tx, ty), name, fill=(245, 248, 252, 235), font=f_sm, anchor="mm")
-    # Esc outline
     dt.rectangle([to_top_px(ex - 6.0, ey + 6.0), to_top_px(ex + 6.0, ey - 6.0)], outline=(245, 248, 252, 230), width=3)
     dt.text(to_top_px(ex, ey), "Esc", fill=(245, 248, 252, 220), font=f_sm, anchor="mm")
-    # RP2040 outline + USB-C ^
-    dt.rectangle([to_top_px(ux - 9.0, 15.0), to_top_px(ux + 9.0, -8.5)], outline=(245, 248, 252, 200), width=3)
-    dt.text(to_top_px(ux, 13.55), "USB-C ^", fill=(245, 248, 252, 235), font=f_xs, anchor="mm")
-    # M2 silkscreen rings
+    # RP2040 bottom alignment line + labels cleanly BELOW top-open U-notch (zero silkscreen over milled notch!)
+    dt.line([to_top_px(ux - 5.2, -8.50), to_top_px(ux + 5.2, -8.50)], fill=(245, 248, 252, 230), width=3)
+    dt.text(to_top_px(ux, -7.80), "RP2040-Zero", fill=(245, 248, 252, 220), font=f_xs, anchor="mm")
+    dt.text(to_top_px(ux, -10.20), "USB-C ^", fill=(245, 248, 252, 235), font=f_xs, anchor="mm")
     for mx, my in cad.MOUNT_HOLES:
         cxp, cyp = to_top_px(mx, my)
         r = int(2.3 * PX)
         dt.ellipse([cxp - r, cyp - r, cxp + r, cyp + r], outline=(245, 248, 252, 220), width=3)
-    # Custom top silkscreen title!
     dt.text(to_top_px(36.25, -46.0), "TunaFish2K/infalsus-custom-keyboard", fill=(245, 248, 252, 245), font=f_md, anchor="mm")
     im_t.save(os.path.join(TEX_DIR, "pcb_top_silk.png"))
 

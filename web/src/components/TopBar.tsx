@@ -76,6 +76,14 @@ export function TopBar({
               掌托版
             </button>
             <button
+              onClick={() => onEditionChange('minislope')}
+              className={`rounded px-2 py-0.5 transition-colors ${
+                edition === 'minislope' ? 'bg-zinc-700 text-zinc-100 font-medium' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              小斜坡
+            </button>
+            <button
               onClick={() => onEditionChange('compact')}
               className={`rounded px-2 py-0.5 transition-colors ${
                 edition === 'compact' ? 'bg-zinc-700 text-zinc-100 font-medium' : 'text-zinc-400 hover:text-zinc-200'

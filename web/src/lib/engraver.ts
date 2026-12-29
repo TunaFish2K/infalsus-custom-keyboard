@@ -14,15 +14,26 @@
 import * as THREE from 'three';
 import * as opentype from 'opentype.js';
 import type { ManifoldToplevel, Manifold, CrossSection } from 'manifold-3d';
+import type { EngraveEdition } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let manifoldModPromise: Promise<ManifoldToplevel> | null = null;
-let baseStlBufferPromise: Promise<ArrayBuffer> | null = null;
+const baseStlBuffers: Partial<Record<EngraveEdition, Promise<ArrayBuffer>>> = {};
 let latinFontPromise: Promise<opentype.Font> | null = null;
 let cjkFontPromise: Promise<opentype.Font> | null = null;
 
 const Y_MID_PALM = -47.50;
+const Y_MID_MINISLOPE = -26.50;
 const Z_TOP = 17.50;
+
+// Exact Mini-Slope 45.7-deg front slope constants (matching cad/generate_cad.py 100%!)
+const MINI_Y_CREST = -56.50;
+const MINI_Y_NOSE = -73.00;
+const MINI_Z_CH = 0.60;
+const MINI_RUN = MINI_Y_CREST - MINI_Y_NOSE; // 16.50 mm
+const MINI_DROP = Z_TOP - MINI_Z_CH;         // 16.90 mm
+const MINI_DEG = (Math.atan2(MINI_DROP, MINI_RUN) * 180) / Math.PI; // 45.686 deg
+const MINI_SLANT = Math.hypot(MINI_RUN, MINI_DROP);                 // 23.619 mm
 
 // On-demand open-source Bold Simplified Chinese font (CDN with fallback)
 const CJK_FONT_URLS = [
@@ -44,14 +55,15 @@ async function getManifold(): Promise<ManifoldToplevel> {
   return manifoldModPromise;
 }
 
-async function getBasePalmStl(): Promise<ArrayBuffer> {
-  if (!baseStlBufferPromise) {
-    baseStlBufferPromise = fetch('./stl/top_cover_palmrest.stl').then((r) => {
-      if (!r.ok) throw new Error(`Failed to fetch base STL: ${r.status}`);
+async function getBaseTopStl(edition: EngraveEdition): Promise<ArrayBuffer> {
+  if (!baseStlBuffers[edition]) {
+    const url = edition === 'minislope' ? './stl/top_cover_mini_slope.stl' : './stl/top_cover_palmrest.stl';
+    baseStlBuffers[edition] = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`Failed to fetch base STL (${url}): ${r.status}`);
       return r.arrayBuffer();
     });
   }
-  return baseStlBufferPromise;
+  return baseStlBuffers[edition]!;
 }
 
 async function getLatinFont(): Promise<opentype.Font> {
@@ -249,6 +261,7 @@ function textToCrossSection(
 }
 
 export interface EngraveBuildResult {
+  edition: EngraveEdition;
   topGeometry: THREE.BufferGeometry;
   infillGeometry: THREE.BufferGeometry;
   stlBlob: Blob;
@@ -258,10 +271,12 @@ export interface EngraveBuildResult {
 }
 
 /**
- * Perform real 3D boolean engraving in WebAssembly on the palm-rest bottom-right zone
- * (matching `generate_cad.py` coordinates: right-aligned at X=132.50, bottom at Y=-105.50, max width 122mm).
+ * Perform real 3D boolean engraving in WebAssembly on EITHER:
+ *  - 'palmrest':  flat bottom-right zone of `top_cover_palmrest.stl` (X_max=132.50, Y_min=-105.50)
+ *  - 'minislope': seamless 45.7-deg front slope right zone of `top_cover_mini_slope.stl` (X_max=131.50, centered on 23.6mm slant)
  */
-export async function buildEngravedPalmCover(
+export async function buildEngravedTopCover(
+  edition: EngraveEdition,
   text: string,
   opts: {
     sizeMm?: number;
@@ -273,12 +288,13 @@ export async function buildEngravedPalmCover(
   const cleanText = text.trim();
   if (!cleanText) throw new Error('雕刻文字不能为空');
 
+  const isSlope = edition === 'minislope';
   const hasCjk = Array.from(cleanText).some((c) => c.charCodeAt(0) > 0x2e80);
-  const depthMm = opts.depthMm ?? 0.40;
-  const sizeMm = opts.sizeMm ?? (hasCjk ? 9.0 : 6.5);
+  const depthMm = opts.depthMm ?? (isSlope ? 0.45 : 0.40);
+  const sizeMm = opts.sizeMm ?? (isSlope ? (hasCjk ? 8.5 : 7.2) : (hasCjk ? 9.0 : 6.5));
 
   opts.onProgress?.('正在初始化 Manifold WASM 3D 布尔引擎...');
-  const [wasm, stlBuf] = await Promise.all([getManifold(), getBasePalmStl()]);
+  const [wasm, stlBuf] = await Promise.all([getManifold(), getBaseTopStl(edition)]);
 
   let font: opentype.Font;
   if (opts.customFont) {
@@ -298,7 +314,7 @@ export async function buildEngravedPalmCover(
   let b = cs.bounds();
   let w = b.max[0] - b.min[0];
   let h = b.max[1] - b.min[1];
-  const maxW = 122.0;
+  const maxW = isSlope ? 118.0 : 122.0;
   if (w > maxW) {
     const s = maxW / w;
     const scaled = cs.scale([s, s]);
@@ -309,34 +325,51 @@ export async function buildEngravedPalmCover(
     h = b.max[1] - b.min[1];
   }
 
-  // Exact same anchor as Python `generate_cad.py`: right edge X=132.50, bottom edge Y=-105.50
-  const tx = 132.50 - b.max[0];
-  const ty = -105.50 - b.min[1];
-  const placedCs = cs.translate([tx, ty]);
-  cs.delete();
+  let cutter: Manifold;
+  let infill: Manifold;
+  if (isSlope) {
+    // Exact same anchor & 45.7-deg rigid transform as Python `build_minislope_engrave_solid()`!
+    const tx = 131.50 - b.max[0];
+    const ts = -0.5 * MINI_SLANT - 0.5 * (b.min[1] + b.max[1]);
+    const placedCs = cs.translate([tx, ts]);
+    cs.delete();
+    cutter = wasm.Manifold.extrude(placedCs, depthMm + 0.40)
+      .translate([0, 0, -depthMm])
+      .rotate([MINI_DEG, 0, 0])
+      .translate([0, MINI_Y_CREST, Z_TOP]);
+    infill = wasm.Manifold.extrude(placedCs, depthMm + 0.02)
+      .translate([0, 0, -depthMm])
+      .rotate([MINI_DEG, 0, 0])
+      .translate([0, MINI_Y_CREST, Z_TOP]);
+    placedCs.delete();
+  } else {
+    // Exact same anchor as Python `build_palm_engrave_solid()`: right edge X=132.50, bottom edge Y=-105.50
+    const tx = 132.50 - b.max[0];
+    const ty = -105.50 - b.min[1];
+    const placedCs = cs.translate([tx, ty]);
+    cs.delete();
+    cutter = wasm.Manifold.extrude(placedCs, depthMm + 0.25).translate([0, 0, Z_TOP - depthMm]);
+    infill = wasm.Manifold.extrude(placedCs, depthMm).translate([0, 0, Z_TOP - depthMm + 0.01]);
+    placedCs.delete();
+  }
 
-  // Build cutter solid (Z_TOP - depthMm .. Z_TOP + 0.20) & flush AMS infill solid (Z_TOP - depthMm .. Z_TOP + 0.01)
-  const cutter = wasm.Manifold.extrude(placedCs, depthMm + 0.25).translate([0, 0, Z_TOP - depthMm]);
-  const infill = wasm.Manifold.extrude(placedCs, depthMm).translate([0, 0, Z_TOP - depthMm + 0.01]);
-  placedCs.delete();
-
-  // Load print-flipped STL -> unflip to assembly coords -> boolean subtract -> re-flip for print-ready STL!
+  const yMid = isSlope ? Y_MID_MINISLOPE : Y_MID_PALM;
   const basePrint = binaryStlToManifold(wasm, stlBuf);
-  const unflip = basePrint.translate([0, -Y_MID_PALM, 0]).rotate([180, 0, 0]).translate([0, Y_MID_PALM, Z_TOP]);
+  const unflip = basePrint.translate([0, -yMid, 0]).rotate([180, 0, 0]).translate([0, yMid, Z_TOP]);
   basePrint.delete();
 
   const carvedAsm = unflip.subtract(cutter);
   unflip.delete();
   cutter.delete();
 
-  const carvedPrint = carvedAsm.translate([0, -Y_MID_PALM, -Z_TOP]).rotate([180, 0, 0]).translate([0, Y_MID_PALM, 0]);
+  const carvedPrint = carvedAsm.translate([0, -yMid, -Z_TOP]).rotate([180, 0, 0]).translate([0, yMid, 0]);
 
   const topGeometry = manifoldToThreeGeometry(carvedAsm);
   const infillGeometry = manifoldToThreeGeometry(infill);
-  const stlBlob = manifoldToBinaryStlBlob(
-    carvedPrint,
-    `In Falsus 6K+Esc v2 Engraved Palm Top (${cleanText})`
-  );
+  const label = isSlope
+    ? `In Falsus 6K+Esc v2 Engraved Mini-Slope Top (${cleanText})`
+    : `In Falsus 6K+Esc v2 Engraved Palm Top (${cleanText})`;
+  const stlBlob = manifoldToBinaryStlBlob(carvedPrint, label);
   const triCount = carvedPrint.numTri();
 
   carvedAsm.delete();
@@ -344,6 +377,7 @@ export async function buildEngravedPalmCover(
   infill.delete();
 
   return {
+    edition,
     topGeometry,
     infillGeometry,
     stlBlob,
