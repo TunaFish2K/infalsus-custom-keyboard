@@ -9,7 +9,7 @@
   <img src="docs/images/assembly_palm_exploded.png" alt="7 层全爆炸组装图" width="49%" />
 </p>
 
-* **交互式 3D 客制化与拆解教学工坊（React + Three.js + Manifold WASM）**：[`web/`](web/)（支持全部真实 3D 模型、3 套外壳切换、模块独立调色、**0° 掌托右下角 & 16.5° 纹理 PEI 翻扣掌缘盖右下角中英文实时 3D 布尔雕刻与直接导出水密 STL**、3D 约束轨道自由拖拽拆装、PCB 正反面焊接教学、12 件零件 360° 独立图鉴，已配置 GitHub Pages 监听 `cad/` + `eda/` + `web/` 全自动重建与部署）
+* **交互式 3D 客制化与拆解教学工坊（React + Three.js + Manifold WASM）**：[`web/`](web/)（支持全部真实 3D 模型、3 套外壳切换、模块独立调色、**全 3 套外壳纹理 PEI 大面中英文实时 3D 布尔雕刻（支持 3D 表面直接拖字、安全净区自动钳位、9 宫格对齐、任意角度旋转与一键导出水密 STL）**、3D 约束轨道自由拖拽拆装、PCB 正反面焊接教学、12 件零件 360° 独立图鉴，已配置 GitHub Pages 监听 `cad/` + `eda/` + `web/` 全自动重建与部署）
 * **离线单文件 3D 装配预览**：[`docs/preview/assembly_3d.html`](docs/preview/assembly_3d.html)
 * **紧凑无掌托 3 件套外观**：[`docs/images/assembly_compact_complete.png`](docs/images/assembly_compact_complete.png) | **立创 EDA 实机 DRC 0 报错截图**：[`docs/images/lceda_drc_pass.png`](docs/images/lceda_drc_pass.png)
 
@@ -60,9 +60,9 @@ make all
   * `dist/eda/infalsus_6k/`（`.kicad_pro` / `.kicad_sch` / `.kicad_pcb`）
   * `dist/eda/infalsus_6k_kicad.zip` — **嘉立创 EDA 专业版一键导入包**
 * **3D 打印 0 支撑 STL（`dist/stl/`，同步于 `web/public/stl/`）**：
-  * **紧凑无掌托版（3 件套）**：`case_bottom_0deg_fdm_flat.stl` + `plate_1.6mm_pla.stl` + `top_cover_pla.stl`
-  * **16.5° 双 PEI 翻扣缓坡小掌托版（4 件一盘）**：`case_bottom_mini_slope.stl` + `plate_1.6mm_pla.stl` + `top_cover_mini_slope.stl` + `palm_slope_lid.stl`（默认均 100% 素颜无字；可选 `--only-minislope-lid --engrave "文字"` 或网页实时在 PEI 大面刻字）
-  * **一体无缝掌托版（3 件套）**：`case_bottom_palmrest.stl` + `plate_1.6mm_pla.stl` + `top_cover_palmrest.stl`（与前两版 100% 共用同一块 PCB 与 6 支柱定位板，底壳内置 6 组凯华轴座防顶脱支撑砧与 6 颗 `Ø15.6×1.0mm` 防滑圆脚贴沉槽）
+  * **紧凑无掌托版（3 件套）**：`case_bottom_0deg_fdm_flat.stl` + `plate_1.6mm_pla.stl` + `top_cover_pla.stl`（默认素颜无字；可选 `--only-compact-top --engrave "文字" --engrave-zone deck_bl|deck_tr --engrave-x ... --engrave-y ... --engrave-rot ...` 或网页 3D 表面拖字雕刻）
+  * **16.5° 双 PEI 翻扣缓坡小掌托版（4 件一盘）**：`case_bottom_mini_slope.stl` + `plate_1.6mm_pla.stl` + `top_cover_mini_slope.stl` + `palm_slope_lid.stl`（默认均 100% 素颜无字；可选 `--only-minislope-lid --engrave "文字" --engrave-x ... --engrave-y ... --engrave-rot ...` 或网页 3D 表面拖字雕刻）
+  * **一体无缝掌托版（3 件套）**：`case_bottom_palmrest.stl` + `plate_1.6mm_pla.stl` + `top_cover_palmrest.stl`（默认素颜无字；支持掌托区与键区左下角双安全区自由定位雕刻；与前两版 100% 共用同一块 PCB 与 6 支柱定位板，底壳内置 6 组凯华轴座防顶脱支撑砧与 6 颗 `Ø15.6×1.0mm` 防滑圆脚贴沉槽）
 
 ---
 

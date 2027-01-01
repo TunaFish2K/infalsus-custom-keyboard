@@ -1,6 +1,6 @@
 export type AppMode = 'studio' | 'assembly' | 'solder' | 'inspect';
 export type Edition = 'palmrest' | 'minislope' | 'compact';
-export type EngraveEdition = 'palmrest' | 'minislope';
+export type EngraveEdition = Edition;
 export type FinishStyle = 'matte' | 'cf' | 'satin';
 export type KeycapMaterial = 'pbt' | 'frosted' | 'clear';
 
@@ -48,6 +48,32 @@ export interface ColorConfig {
   engraveUseAms: boolean;
   finish: FinishStyle;
   keycapMaterial: KeycapMaterial;
+}
+
+export interface EngraveZoneSpec {
+  id: string;
+  label: string;
+  shortDesc: string;
+  /** Safe 2.0mm-eroded bounds in surface-local (u=right, v=up) CAD mm */
+  uMin: number;
+  uMax: number;
+  vMin: number;
+  vMax: number;
+  /** Default anchor [ax, ay] in [0..1] (e.g. [1, 0] = bottom-right, [0.5, 0.5] = center) */
+  defaultAnchor: [number, number];
+  /** Optional extra padding (mm) from zone edge when snapping to default anchor */
+  defaultInset?: [number, number];
+  defaultRotDeg?: number;
+}
+
+export interface EngravePlacement {
+  zoneId: string;
+  /** Center X (surface-local u, mm) */
+  posX: number;
+  /** Center Y (surface-local v, mm) */
+  posY: number;
+  /** CCW rotation in surface-local plane (degrees, -180..180) */
+  rotDeg: number;
 }
 
 export interface EngraveConfig {

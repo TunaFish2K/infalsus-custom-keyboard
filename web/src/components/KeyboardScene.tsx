@@ -7,6 +7,7 @@ import type {
   AssemblyRailId,
   ColorConfig,
   Edition,
+  EngravePlacement,
   KeycapMaterial,
   PartId,
   SolderRailId,
@@ -27,7 +28,18 @@ import {
   Z_PCB_BOT,
   Z_PCB_TOP,
 } from '../data/parts';
-import type { EngraveBuildResult } from '../lib/engraver';
+import {
+  clampEngraveCenter,
+  fitRotatedTextToZone,
+  getZoneSpec,
+} from '../data/engraveZones';
+import {
+  MINI_THETA_DEG,
+  MINI_Y_CREST,
+  MINI_Z_CREST,
+  type EngraveBuildResult,
+  type EngravePreviewData,
+} from '../lib/engraver';
 
 const SCALE = 0.01; // 100mm = 1.0 Three.js unit
 
@@ -438,6 +450,223 @@ function RailDraggable({
   );
 }
 
+/**
+ * 60 FPS Interactive 3D Surface Engraving Placement Overlay!
+ * Renders the safe Textured-PEI boundary + live vector text preview directly on the target PEI plane
+ * (works identically on horizontal Z=17.50 AND 16.5-deg sloped palm_slope_lid!), supporting:
+ *  - Direct mouse/touch dragging along the PEI surface plane (locks OrbitControls while dragging)
+ *  - Real-time 2.0mm safe-zone clamping (impossible to clip into keycap windows or bevels)
+ *  - Subtle magnetic snapping to horizontal/vertical zone centerlines with live cyan alignment guides
+ */
+function EngravePlacementOverlay({
+  edition,
+  colors,
+  placement,
+  preview,
+  isBakedFresh,
+  onPlacementChange,
+  onDragStateChange,
+}: {
+  edition: Edition;
+  colors: ColorConfig;
+  placement: EngravePlacement;
+  preview: EngravePreviewData | null;
+  isBakedFresh: boolean;
+  onPlacementChange: (next: EngravePlacement) => void;
+  onDragStateChange: (dragging: boolean) => void;
+}) {
+  const { camera, gl } = useThree();
+  const surfaceRef = useRef<THREE.Group>(null);
+  const [dragging, setDragging] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [snapState, setSnapState] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
+
+  if (!preview) return null;
+
+  const zone = getZoneSpec(edition, placement.zoneId);
+  const { fitW, fitH, scale } = fitRotatedTextToZone(zone, preview.rawWidthMm, preview.rawHeightMm, placement.rotDeg);
+  const clamped = clampEngraveCenter(zone, fitW, fitH, placement.posX, placement.posY);
+  const planeW = preview.rawWidthMm * scale;
+  const planeH = preview.rawHeightMm * scale;
+  const rotRad = (placement.rotDeg * Math.PI) / 180;
+
+  const isSlope = edition === 'minislope';
+  const surfacePos: [number, number, number] = isSlope ? [0, MINI_Y_CREST, MINI_Z_CREST] : [0, 0, 17.5];
+  const surfaceRot: [number, number, number] = isSlope ? [(MINI_THETA_DEG * Math.PI) / 180, 0, 0] : [0, 0, 0];
+
+  const zCx = 0.5 * (zone.uMin + zone.uMax);
+  const zCy = 0.5 * (zone.vMin + zone.vMax);
+  const zonePts: [number, number, number][] = [
+    [zone.uMin, zone.vMin, 0.04],
+    [zone.uMax, zone.vMin, 0.04],
+    [zone.uMax, zone.vMax, 0.04],
+    [zone.uMin, zone.vMax, 0.04],
+    [zone.uMin, zone.vMin, 0.04],
+  ];
+
+  // Selection box around text (in unrotated text local coords)
+  const pad = 1.1;
+  const bw = 0.5 * planeW + pad;
+  const bh = 0.5 * planeH + pad;
+  const boxPts: [number, number, number][] = [
+    [-bw, -bh, 0.09],
+    [bw, -bh, 0.09],
+    [bw, bh, 0.09],
+    [-bw, bh, 0.09],
+    [-bw, -bh, 0.09],
+  ];
+
+  const previewTint = colors.engraveUseAms ? colors.engraveInfill : '#38bdf8';
+
+  const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    const grp = surfaceRef.current;
+    if (!grp) return;
+    const el = gl.domElement;
+    setDragging(true);
+    onDragStateChange(true);
+    el.style.cursor = 'grabbing';
+
+    grp.updateMatrixWorld();
+    const matW = grp.matrixWorld.clone();
+    const invMatW = matW.clone().invert();
+    const p0 = new THREE.Vector3(0, 0, 0).applyMatrix4(matW);
+    const pN = new THREE.Vector3(0, 0, 1).applyMatrix4(matW).sub(p0).normalize();
+    const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(pN, p0);
+
+    const startLocal = e.point.clone().applyMatrix4(invMatW);
+    const offX = clamped.posX - startLocal.x;
+    const offY = clamped.posY - startLocal.y;
+
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const curWorld = new THREE.Vector3();
+
+    const onMove = (ev: PointerEvent) => {
+      const rect = el.getBoundingClientRect();
+      ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, curWorld)) {
+        const hitLocal = curWorld.clone().applyMatrix4(invMatW);
+        const res = clampEngraveCenter(zone, fitW, fitH, hitLocal.x + offX, hitLocal.y + offY, 1.6);
+        setSnapState({ x: res.snappedX, y: res.snappedY });
+        onPlacementChange({
+          ...placement,
+          zoneId: zone.id,
+          posX: res.posX,
+          posY: res.posY,
+        });
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      setDragging(false);
+      setSnapState({ x: false, y: false });
+      onDragStateChange(false);
+      el.style.cursor = 'auto';
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  return (
+    <group ref={surfaceRef} position={surfacePos} rotation={surfaceRot}>
+      {/* Subtle dashed Safe-Zone border (brightens while hovering/dragging or before baking) */}
+      {(!isBakedFresh || hovered || dragging) && (
+        <Line
+          points={zonePts}
+          color={dragging ? '#38bdf8' : '#7dd3fc'}
+          lineWidth={dragging ? 1.8 : 1.1}
+          dashed
+          dashSize={2.4}
+          gapSize={1.6}
+          transparent
+          opacity={dragging ? 0.85 : isBakedFresh ? 0.35 : 0.55}
+        />
+      )}
+
+      {/* Magnetic centerline snap guides while dragging */}
+      {dragging && snapState.x && (
+        <Line
+          points={[
+            [zCx, zone.vMin, 0.06],
+            [zCx, zone.vMax, 0.06],
+          ]}
+          color="#22d3ee"
+          lineWidth={1.6}
+          transparent
+          opacity={0.9}
+        />
+      )}
+      {dragging && snapState.y && (
+        <Line
+          points={[
+            [zone.uMin, zCy, 0.06],
+            [zone.uMax, zCy, 0.06],
+          ]}
+          color="#22d3ee"
+          lineWidth={1.6}
+          transparent
+          opacity={0.9}
+        />
+      )}
+
+      {/* Draggable Text Preview + Hit Box */}
+      <group position={[clamped.posX, clamped.posY, 0]} rotation={[0, 0, rotRad]}>
+        {/* Invisible comfortable grab hit plane (works even after baking so user can re-drag anytime!) */}
+        <mesh
+          position={[0, 0, 0.08]}
+          onPointerDown={handlePointerDown}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            setHovered(true);
+            if (!dragging) gl.domElement.style.cursor = 'grab';
+          }}
+          onPointerOut={() => {
+            setHovered(false);
+            if (!dragging) gl.domElement.style.cursor = 'auto';
+          }}
+        >
+          <planeGeometry args={[Math.max(planeW + 4, 14), Math.max(planeH + 4, 10)]} />
+          <meshBasicMaterial transparent opacity={dragging ? 0.14 : hovered ? 0.08 : 0.0} color="#38bdf8" depthWrite={false} />
+        </mesh>
+
+        {/* Crisp 60 FPS Hi-DPI Vector Text Plane (hidden only when fresh real 3D carved geometry is shown) */}
+        {!isBakedFresh && (
+          <mesh position={[0, 0, 0.07]} renderOrder={5}>
+            <planeGeometry args={[planeW, planeH]} />
+            <meshBasicMaterial
+              map={preview.texture}
+              color={previewTint}
+              transparent
+              opacity={colors.engraveUseAms ? 0.96 : 0.88}
+              alphaTest={0.04}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+
+        {/* Active selection rectangle */}
+        {(!isBakedFresh || hovered || dragging) && (
+          <Line
+            points={boxPts}
+            color={dragging ? '#38bdf8' : hovered ? '#7dd3fc' : '#38bdf8'}
+            lineWidth={dragging ? 2.0 : 1.2}
+            transparent
+            opacity={dragging ? 0.95 : hovered ? 0.75 : isBakedFresh ? 0.0 : 0.45}
+          />
+        )}
+      </group>
+    </group>
+  );
+}
+
 /** Full Keyboard Assembly (Studio + Assembly Rail Mode) */
 function FullKeyboardAssembly({
   mode,
@@ -450,6 +679,10 @@ function FullKeyboardAssembly({
   onRailChange,
   onDragStateChange,
   engraveResult,
+  engravePreview,
+  engravePlacement,
+  isEngraveFresh,
+  onEngravePlacementChange,
 }: {
   mode: AppMode;
   edition: Edition;
@@ -461,6 +694,10 @@ function FullKeyboardAssembly({
   onRailChange: (id: AssemblyRailId, val: number) => void;
   onDragStateChange: (d: boolean) => void;
   engraveResult: EngraveBuildResult | null;
+  engravePreview: EngravePreviewData | null;
+  engravePlacement: EngravePlacement;
+  isEngraveFresh: boolean;
+  onEngravePlacementChange: (next: EngravePlacement) => void;
 }) {
   const isPalm = edition === 'palmrest';
   const isMiniSlope = edition === 'minislope';
@@ -651,7 +888,7 @@ function FullKeyboardAssembly({
           ))}
         </RailDraggable>
 
-        {/* Rail: Main Top Cover (switches live to REAL WASM-engraved mesh on Palm-Rest edition!) */}
+        {/* Rail: Main Top Cover (switches live to REAL WASM-engraved mesh on Palm-Rest & Compact editions!) */}
         <RailDraggable
           id="top_cover"
           travel={railMap.top_cover.travel}
@@ -664,7 +901,7 @@ function FullKeyboardAssembly({
           onChange={(v) => onRailChange('top_cover', v)}
           onDragStateChange={onDragStateChange}
         >
-          {isPalm && engraveResult && engraveResult.edition === 'palmrest' ? (
+          {(isPalm || edition === 'compact') && isEngraveFresh && engraveResult && engraveResult.edition === edition ? (
             <group>
               <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
                 <meshStandardMaterial
@@ -701,7 +938,7 @@ function FullKeyboardAssembly({
             onChange={(v) => onRailChange('palm_lid', v)}
             onDragStateChange={onDragStateChange}
           >
-            {engraveResult && engraveResult.edition === 'minislope' ? (
+            {isEngraveFresh && engraveResult && engraveResult.edition === 'minislope' ? (
               <group>
                 <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
                   <meshStandardMaterial
@@ -723,6 +960,19 @@ function FullKeyboardAssembly({
               <primitive object={palmLidScene} />
             )}
           </RailDraggable>
+        )}
+
+        {/* 60 FPS Interactive 3D Surface Engraving Placement & Drag Overlay (Studio mode, all 3 editions!) */}
+        {mode === 'studio' && !xray && (
+          <EngravePlacementOverlay
+            edition={edition}
+            colors={colors}
+            placement={engravePlacement}
+            preview={engravePreview}
+            isBakedFresh={isEngraveFresh}
+            onPlacementChange={onEngravePlacementChange}
+            onDragStateChange={onDragStateChange}
+          />
         )}
 
         {/* Rail: 6x Sculpted PBT Keycaps */}
@@ -963,10 +1213,10 @@ function PartInspectorStage({
     );
   }
 
-  if (partId === 'top_cover' && isPalm && engraveResult && engraveResult.edition === 'palmrest') {
+  if (partId === 'top_cover' && (isPalm || edition === 'compact') && engraveResult && engraveResult.edition === edition) {
     return (
       <group rotation={[-Math.PI / 2, 0, 0]} scale={SCALE * 1.05} position={[0, 0.12, 0]}>
-        <group position={[-66.75, 47.5, -11.5]}>
+        <group position={[-66.75, isPalm ? 47.5 : 18.75, -11.5]}>
           <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
             <meshStandardMaterial color={colors.topCover} roughness={rough} metalness={met} />
           </mesh>
@@ -1081,6 +1331,10 @@ export interface KeyboardSceneProps {
   onAssemblyRailChange: (id: AssemblyRailId, val: number) => void;
   onSolderRailChange: (id: SolderRailId, val: number) => void;
   engraveResult: EngraveBuildResult | null;
+  engravePreview: EngravePreviewData | null;
+  engravePlacement: EngravePlacement;
+  isEngraveFresh: boolean;
+  onEngravePlacementChange: (next: EngravePlacement) => void;
 }
 
 export function KeyboardScene({
@@ -1097,6 +1351,10 @@ export function KeyboardScene({
   onAssemblyRailChange,
   onSolderRailChange,
   engraveResult,
+  engravePreview,
+  engravePlacement,
+  isEngraveFresh,
+  onEngravePlacementChange,
 }: KeyboardSceneProps) {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls> | null>(null);
   const [dragLocked, setDragLocked] = useState(false);
@@ -1143,6 +1401,10 @@ export function KeyboardScene({
             onRailChange={onAssemblyRailChange}
             onDragStateChange={setDragLocked}
             engraveResult={engraveResult}
+            engravePreview={engravePreview}
+            engravePlacement={engravePlacement}
+            isEngraveFresh={isEngraveFresh}
+            onEngravePlacementChange={onEngravePlacementChange}
           />
         )}
         {mode === 'solder' && (

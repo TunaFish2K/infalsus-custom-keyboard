@@ -1,35 +1,35 @@
 /**
- * Browser-side REAL 3D Boolean Engraving & Watertight Binary STL Exporter
+ * Browser-side 60 FPS Live Placement Preview + REAL 3D Boolean Engraving & Watertight Binary STL Exporter
  * Powered by `manifold-3d` (WebAssembly) + `opentype.js`!
  *
  * - Runs 100% locally in the browser (zero backend, works on GitHub Pages!)
- * - Loads the exact pre-flipped `top_cover_palmrest.stl`, un-flips to assembly coords,
- *   converts any Latin/Chinese/custom TTF text into exact 2D polygons, performs real 3D
- *   boolean subtraction on the palm-rest bottom-right flat zone, and outputs:
- *     1) Live Three.js BufferGeometry of the carved top cover (assembly coords)
+ * - Supports ALL 3 editions (`palmrest`, `minislope`, `compact`) directly on their Textured-PEI flat face (0-deg overhang!)
+ * - Stage 1 (`buildEngravePreview`): <3ms vector CanvasTexture + exact bounding box for silky 60 FPS 3D surface dragging
+ * - Stage 2 (`buildEngravedTopCover`): exact Manifold WASM 3D boolean subtraction at user's (posX, posY, rotDeg) ->
+ *     1) Live Three.js BufferGeometry of the carved shell (assembly coords)
  *     2) Live Three.js BufferGeometry of the 0.40mm recessed letter solid (for AMS 2-color preview!)
- *     3) Exact pre-flipped watertight binary `.stl` Blob ready for 0-support slicing!
+ *     3) Exact pre-oriented watertight binary `.stl` Blob ready for 0-support Textured-PEI slicing!
  */
 
 import * as THREE from 'three';
 import * as opentype from 'opentype.js';
 import type { ManifoldToplevel, Manifold, CrossSection } from 'manifold-3d';
-import type { EngraveEdition } from '../types';
+import type { Edition, EngravePlacement } from '../types';
+import { clampEngraveCenter, fitRotatedTextToZone, getZoneSpec } from '../data/engraveZones';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let manifoldModPromise: Promise<ManifoldToplevel> | null = null;
-const baseStlBuffers: Partial<Record<EngraveEdition, Promise<ArrayBuffer>>> = {};
+const baseStlBuffers: Partial<Record<Edition, Promise<ArrayBuffer>>> = {};
 let latinFontPromise: Promise<opentype.Font> | null = null;
 let cjkFontPromise: Promise<opentype.Font> | null = null;
 
 const Y_MID_PALM = -47.50;
+const Y_MID_COMPACT = -18.75;
 const Z_TOP = 17.50;
 
 // Exact 16.5-deg Textured-PEI Snap-On Palm Lid constants (matching cad/generate_cad.py 100%!)
-const MINI_THETA_DEG = 16.5;
-const MINI_Y_CREST = -58.00;
-const MINI_Z_CREST = 16.75;
-const MINI_V_CENTER = 19.50;
+export const MINI_THETA_DEG = 16.5;
+export const MINI_Y_CREST = -58.00;
+export const MINI_Z_CREST = 16.75;
 
 // On-demand open-source Bold Simplified Chinese font (CDN with fallback)
 const CJK_FONT_URLS = [
@@ -51,9 +51,14 @@ async function getManifold(): Promise<ManifoldToplevel> {
   return manifoldModPromise;
 }
 
-async function getBaseTopStl(edition: EngraveEdition): Promise<ArrayBuffer> {
+async function getBaseTopStl(edition: Edition): Promise<ArrayBuffer> {
   if (!baseStlBuffers[edition]) {
-    const url = edition === 'minislope' ? './stl/palm_slope_lid.stl' : './stl/top_cover_palmrest.stl';
+    const url =
+      edition === 'minislope'
+        ? './stl/palm_slope_lid.stl'
+        : edition === 'compact'
+          ? './stl/top_cover_pla.stl'
+          : './stl/top_cover_palmrest.stl';
     baseStlBuffers[edition] = fetch(url).then((r) => {
       if (!r.ok) throw new Error(`Failed to fetch base STL (${url}): ${r.status}`);
       return r.arrayBuffer();
@@ -95,6 +100,16 @@ export async function getCjkFont(onProgress?: (msg: string) => void): Promise<op
 
 export function parseCustomFont(buf: ArrayBuffer): opentype.Font {
   return opentype.parse(buf);
+}
+
+async function resolveFont(
+  text: string,
+  customFont?: opentype.Font | null,
+  onProgress?: (msg: string) => void
+): Promise<opentype.Font> {
+  if (customFont) return customFont;
+  const hasCjk = Array.from(text).some((c) => c.charCodeAt(0) > 0x2e80);
+  return hasCjk ? getCjkFont(onProgress) : getLatinFont();
 }
 
 /** Parse binary STL into welded Manifold mesh (deduplicating vertices to 1e-4 mm for watertight topology). */
@@ -256,70 +271,218 @@ function textToCrossSection(
   return new wasm.CrossSection(contours, 'EvenOdd');
 }
 
+export interface EngravePreviewData {
+  texture: THREE.CanvasTexture;
+  /** Unrotated raw glyph dimensions in CAD mm (exact match to Manifold CrossSection!) */
+  rawWidthMm: number;
+  rawHeightMm: number;
+}
+
+/**
+ * Stage 1 (<3ms): Build a razor-sharp Hi-DPI vector CanvasTexture + exact mm dimensions
+ * for silky 60 FPS 3D surface placement & dragging without invoking WASM boolean ops!
+ */
+export async function buildEngravePreview(
+  text: string,
+  opts: {
+    sizeMm: number;
+    customFont?: opentype.Font | null;
+    onProgress?: (msg: string) => void;
+  }
+): Promise<EngravePreviewData | null> {
+  const cleanText = text.trim();
+  if (!cleanText) return null;
+
+  const font = await resolveFont(cleanText, opts.customFont, opts.onProgress);
+  const fontSize = opts.sizeMm / 0.72;
+  const path = font.getPath(cleanText, 0, 0, fontSize);
+
+  // Compute exact tight bounding box from sampled path commands (matches textToCrossSection 100%!)
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  let cx = 0, cy = 0;
+  const addPt = (x: number, y: number) => {
+    if (x < x1) x1 = x;
+    if (x > x2) x2 = x;
+    if (y < y1) y1 = y;
+    if (y > y2) y2 = y;
+  };
+  const steps = 8;
+  for (const cmd of path.commands) {
+    if (cmd.type === 'M' || cmd.type === 'L') {
+      cx = cmd.x; cy = cmd.y;
+      addPt(cx, cy);
+    } else if (cmd.type === 'Q') {
+      const x0 = cx, y0 = cy;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps, u = 1 - t;
+        addPt(u * u * x0 + 2 * u * t * cmd.x1 + t * t * cmd.x, u * u * y0 + 2 * u * t * cmd.y1 + t * t * cmd.y);
+      }
+      cx = cmd.x; cy = cmd.y;
+    } else if (cmd.type === 'C') {
+      const x0 = cx, y0 = cy;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps, u = 1 - t;
+        addPt(
+          u ** 3 * x0 + 3 * u * u * t * cmd.x1 + 3 * u * t * t * cmd.x2 + t ** 3 * cmd.x,
+          u ** 3 * y0 + 3 * u * u * t * cmd.y1 + 3 * u * t * t * cmd.y2 + t ** 3 * cmd.y
+        );
+      }
+      cx = cmd.x; cy = cmd.y;
+    }
+  }
+  const rawW = x2 - x1;
+  const rawH = y2 - y1;
+  if (!(rawW > 0.05 && rawH > 0.05)) return null;
+
+  // Render crisp EvenOdd white mask on Hi-DPI canvas (tinted dynamically via Three.js material color!)
+  const pxPerMm = Math.min(20, Math.max(10, 1024 / Math.max(rawW, rawH)));
+  const cw = Math.max(16, Math.ceil(rawW * pxPerMm));
+  const ch = Math.max(16, Math.ceil(rawH * pxPerMm));
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.save();
+  ctx.scale(cw / rawW, ch / rawH);
+  ctx.translate(-x1, -y1);
+  ctx.beginPath();
+  for (const cmd of path.commands) {
+    if (cmd.type === 'M') ctx.moveTo(cmd.x, cmd.y);
+    else if (cmd.type === 'L') ctx.lineTo(cmd.x, cmd.y);
+    else if (cmd.type === 'Q') ctx.quadraticCurveTo(cmd.x1, cmd.y1, cmd.x, cmd.y);
+    else if (cmd.type === 'C') ctx.bezierCurveTo(cmd.x1, cmd.y1, cmd.x2, cmd.y2, cmd.x, cmd.y);
+    else if (cmd.type === 'Z') ctx.closePath();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fill('evenodd');
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+
+  return {
+    texture,
+    rawWidthMm: rawW,
+    rawHeightMm: rawH,
+  };
+}
+
+export function engraveFingerprint(
+  edition: Edition,
+  text: string,
+  sizeMm: number,
+  depthMm: number,
+  placement: EngravePlacement,
+  fontKey: string
+): string {
+  return [
+    edition,
+    text.trim(),
+    sizeMm.toFixed(2),
+    depthMm.toFixed(2),
+    placement.zoneId,
+    placement.posX.toFixed(1),
+    placement.posY.toFixed(1),
+    Math.round(placement.rotDeg),
+    fontKey,
+  ].join('|');
+}
+
 export interface EngraveBuildResult {
-  edition: EngraveEdition;
+  edition: Edition;
+  fingerprint: string;
   topGeometry: THREE.BufferGeometry;
   infillGeometry: THREE.BufferGeometry;
   stlBlob: Blob;
   triCount: number;
   widthMm: number;
   heightMm: number;
+  placement: EngravePlacement;
 }
 
 /**
- * Perform real 3D boolean engraving in WebAssembly on EITHER:
- *  - 'palmrest':  flat bottom-right zone of `top_cover_palmrest.stl` (X_max=132.50, Y_min=-105.50)
- *  - 'minislope': flat Textured-PEI face of `palm_slope_lid.stl` (X_max=131.50, centered at v=19.50, 0-deg overhang!)
+ * Stage 2: Perform real 3D boolean engraving in WebAssembly on ANY of the 3 editions:
+ *  - 'palmrest':  flat PEI face of `top_cover_palmrest.stl`
+ *  - 'minislope': flat 16.5-deg PEI face of `palm_slope_lid.stl` (0-deg overhang!)
+ *  - 'compact':   flat PEI face of `top_cover_pla.stl` (0-deg overhang!)
  */
 export async function buildEngravedTopCover(
-  edition: EngraveEdition,
+  edition: Edition,
   text: string,
   opts: {
     sizeMm?: number;
     depthMm?: number;
+    placement: EngravePlacement;
+    fontKey?: string;
     customFont?: opentype.Font | null;
     onProgress?: (msg: string) => void;
-  } = {}
+  }
 ): Promise<EngraveBuildResult> {
   const cleanText = text.trim();
   if (!cleanText) throw new Error('雕刻文字不能为空');
 
   const isSlope = edition === 'minislope';
+  const isCompact = edition === 'compact';
   const hasCjk = Array.from(cleanText).some((c) => c.charCodeAt(0) > 0x2e80);
   const depthMm = opts.depthMm ?? 0.40;
-  const sizeMm = opts.sizeMm ?? (isSlope ? (hasCjk ? 8.5 : 7.0) : (hasCjk ? 9.0 : 6.5));
+  const sizeMm = opts.sizeMm ?? (isSlope ? (hasCjk ? 8.5 : 7.0) : hasCjk ? 9.0 : 6.5);
 
   opts.onProgress?.('正在初始化 Manifold WASM 3D 布尔引擎...');
   const [wasm, stlBuf] = await Promise.all([getManifold(), getBaseTopStl(edition)]);
-
-  let font: opentype.Font;
-  if (opts.customFont) {
-    font = opts.customFont;
-  } else if (hasCjk) {
-    font = await getCjkFont(opts.onProgress);
-  } else {
-    font = await getLatinFont();
-  }
+  const font = await resolveFont(cleanText, opts.customFont, opts.onProgress);
 
   opts.onProgress?.('正在转换矢量轮廓并执行 3D 水密布尔雕刻...');
-  let cs = textToCrossSection(wasm, font, cleanText, sizeMm, 7);
-  if (!cs || cs.isEmpty()) {
+  const rawCs = textToCrossSection(wasm, font, cleanText, sizeMm, 7);
+  if (!rawCs || rawCs.isEmpty()) {
     throw new Error('当前字体中未找到这些字符的字形，请尝试更换字体或切换中文/自定义字体。');
   }
 
-  let b = cs.bounds();
-  let w = b.max[0] - b.min[0];
-  let h = b.max[1] - b.min[1];
-  const maxW = isSlope ? 118.0 : 122.0;
-  if (w > maxW) {
-    const s = maxW / w;
-    const scaled = cs.scale([s, s]);
+  // Center at origin -> apply rotation -> auto-fit inside safe zone -> clamp (posX, posY) strictly inside zone!
+  const zone = getZoneSpec(edition, opts.placement.zoneId);
+  const rotDeg = opts.placement.rotDeg ?? 0;
+  const rawB = rawCs.bounds();
+  const rawW = rawB.max[0] - rawB.min[0];
+  const rawH = rawB.max[1] - rawB.min[1];
+  const rawCx = 0.5 * (rawB.min[0] + rawB.max[0]);
+  const rawCy = 0.5 * (rawB.min[1] + rawB.max[1]);
+
+  let cs = rawCs.translate([-rawCx, -rawCy]);
+  rawCs.delete();
+
+  const { fitW, fitH, scale } = fitRotatedTextToZone(zone, rawW, rawH, rotDeg);
+  if (scale < 0.9999) {
+    const scaled = cs.scale([scale, scale]);
     cs.delete();
     cs = scaled;
-    b = cs.bounds();
-    w = b.max[0] - b.min[0];
-    h = b.max[1] - b.min[1];
   }
+  if (Math.abs(rotDeg) > 1e-3) {
+    const rotated = cs.rotate(rotDeg);
+    cs.delete();
+    cs = rotated;
+  }
+
+  // Exact post-rotation bounds for pinpoint centering & safety clamp!
+  const rb = cs.bounds();
+  const w = rb.max[0] - rb.min[0];
+  const h = rb.max[1] - rb.min[1];
+  const rcx = 0.5 * (rb.min[0] + rb.max[0]);
+  const rcy = 0.5 * (rb.min[1] + rb.max[1]);
+  const clamped = clampEngraveCenter(zone, Math.max(w, fitW), Math.max(h, fitH), opts.placement.posX, opts.placement.posY);
+
+  const placedCs = cs.translate([clamped.posX - rcx, clamped.posY - rcy]);
+  cs.delete();
+
+  const finalPlacement: EngravePlacement = {
+    zoneId: zone.id,
+    posX: clamped.posX,
+    posY: clamped.posY,
+    rotDeg,
+  };
 
   const basePrint = binaryStlToManifold(wasm, stlBuf);
   let carvedAsm: Manifold;
@@ -327,13 +490,7 @@ export async function buildEngravedTopCover(
   let infillAsm: Manifold;
 
   if (isSlope) {
-    // `palm_slope_lid.stl` is ALREADY in Textured-PEI flat print coords (w=0 on PEI bed)!
-    // Cut directly in print space (0-deg overhang), matching Python `build_minislope_engrave_solid()` 100%,
-    // then transform by M_MINI_LID_TO_WORLD = rotateX(180 + 16.5 deg) + translate(0, MINI_Y_CREST, MINI_Z_CREST)!
-    const tx = 131.50 - b.max[0];
-    const ty = -MINI_V_CENTER - 0.5 * (b.min[1] + b.max[1]);
-    const placedCs = cs.translate([tx, ty]);
-    cs.delete();
+    // Surface-local (u, v, n) -> palm_slope_lid print space (u, -v, -n) via rotateX(180°)!
     const cutterPrint = wasm.Manifold.extrude(placedCs, depthMm + 0.25)
       .translate([0, 0, -depthMm])
       .rotate([180, 0, 0]);
@@ -350,29 +507,28 @@ export async function buildEngravedTopCover(
     infillAsm = infillPrint.rotate([180 + MINI_THETA_DEG, 0, 0]).translate([0, MINI_Y_CREST, MINI_Z_CREST]);
     infillPrint.delete();
   } else {
-    // Exact same anchor as Python `build_palm_engrave_solid()`: right edge X=132.50, bottom edge Y=-105.50
-    const tx = 132.50 - b.max[0];
-    const ty = -105.50 - b.min[1];
-    const placedCs = cs.translate([tx, ty]);
-    cs.delete();
+    // Horizontal flat PEI face at Z = Z_TOP (palmrest OR compact!)
+    const yMid = isCompact ? Y_MID_COMPACT : Y_MID_PALM;
     const cutter = wasm.Manifold.extrude(placedCs, depthMm + 0.25).translate([0, 0, Z_TOP - depthMm]);
     infillAsm = wasm.Manifold.extrude(placedCs, depthMm).translate([0, 0, Z_TOP - depthMm + 0.01]);
     placedCs.delete();
 
-    const unflip = basePrint.translate([0, -Y_MID_PALM, 0]).rotate([180, 0, 0]).translate([0, Y_MID_PALM, Z_TOP]);
+    const unflip = basePrint.translate([0, -yMid, 0]).rotate([180, 0, 0]).translate([0, yMid, Z_TOP]);
     basePrint.delete();
     carvedAsm = unflip.subtract(cutter);
     unflip.delete();
     cutter.delete();
 
-    carvedPrint = carvedAsm.translate([0, -Y_MID_PALM, -Z_TOP]).rotate([180, 0, 0]).translate([0, Y_MID_PALM, 0]);
+    carvedPrint = carvedAsm.translate([0, -yMid, -Z_TOP]).rotate([180, 0, 0]).translate([0, yMid, 0]);
   }
 
   const topGeometry = manifoldToThreeGeometry(carvedAsm);
   const infillGeometry = manifoldToThreeGeometry(infillAsm);
   const label = isSlope
     ? `In Falsus 6K+Esc v2 Engraved 16.5-deg PEI Palm Lid (${cleanText})`
-    : `In Falsus 6K+Esc v2 Engraved Palm Top (${cleanText})`;
+    : isCompact
+      ? `In Falsus 6K+Esc v2 Engraved Compact Top (${cleanText})`
+      : `In Falsus 6K+Esc v2 Engraved Palm Top (${cleanText})`;
   const stlBlob = manifoldToBinaryStlBlob(carvedPrint, label);
   const triCount = carvedPrint.numTri();
 
@@ -382,11 +538,13 @@ export async function buildEngravedTopCover(
 
   return {
     edition,
+    fingerprint: engraveFingerprint(edition, cleanText, sizeMm, depthMm, finalPlacement, opts.fontKey ?? 'builtin'),
     topGeometry,
     infillGeometry,
     stlBlob,
     triCount,
     widthMm: w,
     heightMm: h,
+    placement: finalPlacement,
   };
 }

@@ -336,31 +336,88 @@ def _text_to_cross_section(text, cap_height_mm, font_path=None, curve_steps=8):
     return cs_all
 
 
-def build_palm_engrave_solid(text, size_mm=None, depth_mm=0.40, font_path=None):
-    """
-    Build recessed name-engraving cutter on the palm-rest top cover bottom-right flat zone
-    (right-aligned at X=132.50, bottom at Y=-105.50, auto-fit within max width 122mm, 0-support!).
-    """
+# Exact 2.0mm-margin safe Textured-PEI engraving zones (100% synced with web/src/data/engraveZones.ts!)
+# Surface-local (u=right, v=up): (X, Y) for palmrest & compact; (X, -v_lid) for 16.5-deg palm_slope_lid!
+ENGRAVE_SAFE_ZONES = {
+    "palmrest": {
+        "palm":    (-3.5, 137.0, -109.5, -52.5, (1.0, 0.0), (4.5, 4.0), 0.0),
+        "deck_bl": (-3.5,  76.5,  -52.5, -33.0, (0.5, 0.5), (2.0, 1.5), 0.0),
+    },
+    "minislope": {
+        "slope":   (-3.5, 137.0,  -34.0,  -3.5, (1.0, 0.5), (5.5, 2.0), 0.0),
+    },
+    "compact": {
+        "deck_bl": (-3.5,  76.5,  -52.0, -33.0, (0.5, 0.5), (2.5, 1.5), 0.0),
+        "deck_tr": (114.0, 137.0, -24.0,  16.0, (0.5, 0.5), (1.5, 2.5), -90.0),
+    },
+}
+
+
+def _place_engrave_cross_section(text, edition, zone_id=None, pos_x=None, pos_y=None, rot_deg=None, size_mm=None, font_path=None):
+    """Build centered, rotated, zone-clamped 2D CrossSection in surface-local (u=right, v=up) coordinates."""
     text = (text or "").strip()
     if not text:
         return None
     has_cjk = any(ord(c) > 0x2E80 for c in text)
     if size_mm is None:
-        size_mm = 9.0 if has_cjk else 6.5
+        size_mm = (8.5 if has_cjk else 7.0) if edition == "minislope" else (9.0 if has_cjk else 6.5)
     cs = _text_to_cross_section(text, size_mm, font_path=font_path)
     if cs is None or cs.is_empty():
         return None
+
+    zones = ENGRAVE_SAFE_ZONES[edition]
+    z_key = zone_id if zone_id in zones else next(iter(zones))
+    u_min, u_max, v_min, v_max, (ax, ay), (ix, iy), def_rot = zones[z_key]
+    angle = def_rot if rot_deg is None else float(rot_deg)
+
     x0, y0, x1, y1 = cs.bounds()
-    w, h = x1 - x0, y1 - y0
-    max_w = 122.0
-    if w > max_w:
-        s = max_w / w
+    raw_w, raw_h = x1 - x0, y1 - y0
+    cs = cs.translate([-0.5 * (x0 + x1), -0.5 * (y0 + y1)])
+
+    rad = math.radians(angle)
+    rot_w = max(0.5, raw_w * abs(math.cos(rad)) + raw_h * abs(math.sin(rad)))
+    rot_h = max(0.5, raw_w * abs(math.sin(rad)) + raw_h * abs(math.cos(rad)))
+    s = min(1.0, (u_max - u_min) / rot_w, (v_max - v_min) / rot_h)
+    if s < 0.9999:
         cs = cs.scale([s, s])
-        x0, y0, x1, y1 = cs.bounds()
-        w, h = x1 - x0, y1 - y0
-    tx = 132.50 - x1
-    ty = -105.50 - y0
-    cs = cs.translate([tx, ty])
+    if abs(angle) > 1e-3:
+        cs = cs.rotate(angle)
+
+    rx0, ry0, rx1, ry1 = cs.bounds()
+    w, h = rx1 - rx0, ry1 - ry0
+    rcx, rcy = 0.5 * (rx0 + rx1), 0.5 * (ry0 + ry1)
+
+    zcx, zcy = 0.5 * (u_min + u_max), 0.5 * (v_min + v_max)
+    min_x, max_x = min(zcx, u_min + 0.5 * w), max(zcx, u_max - 0.5 * w)
+    min_y, max_y = min(zcy, v_min + 0.5 * h), max(zcy, v_max - 0.5 * h)
+
+    if pos_x is None:
+        lo_x, hi_x = min(zcx, min_x + ix), max(zcx, max_x - ix)
+        cx = zcx if ax == 0.5 else (lo_x + ax * (hi_x - lo_x))
+    else:
+        cx = float(pos_x)
+    if pos_y is None:
+        lo_y, hi_y = min(zcy, min_y + iy), max(zcy, max_y - iy)
+        cy = zcy if ay == 0.5 else (lo_y + ay * (hi_y - lo_y))
+    else:
+        cy = float(pos_y)
+
+    cx = max(min_x, min(max_x, cx))
+    cy = max(min_y, min(max_y, cy))
+    return cs.translate([cx - rcx, cy - rcy])
+
+
+def build_palm_engrave_solid(text, size_mm=None, depth_mm=0.40, font_path=None,
+                             zone_id=None, pos_x=None, pos_y=None, rot_deg=None, edition="palmrest"):
+    """
+    Build recessed name-engraving cutter on horizontal flat PEI top covers (`palmrest` or `compact`).
+    Supports custom zone, (pos_x, pos_y) center mm & CCW rot_deg, strictly clamped to 2.0mm safe zones (0-support!).
+    """
+    cs = _place_engrave_cross_section(
+        text, edition, zone_id=zone_id, pos_x=pos_x, pos_y=pos_y, rot_deg=rot_deg, size_mm=size_mm, font_path=font_path
+    )
+    if cs is None:
+        return None
     z0 = Z_TOP - depth_mm
     return m3d.Manifold.extrude(cs, Z_TOP + 0.20 - z0).translate([0.0, 0.0, z0])
 
@@ -727,7 +784,8 @@ def generate_plate_stl():
 
 
 # ===================== 3. CNC-STYLE FLUSH TOP CASE WITH HIDDEN CANTILEVER CLIPS =====================
-def generate_top_cover():
+def generate_top_cover(engrave_text="", engrave_size=None, engrave_depth=0.40, engrave_font=None,
+                       engrave_zone=None, engrave_x=None, engrave_y=None, engrave_rot=None, out_path=None):
     """
     100% Flush Top Case (Z = 11.50 .. 17.50 mm outer body + internal alignment tongue & 4x cantilever clips).
     Pre-flipped upside-down around X-axis (top deck Z=17.50 sits flat at Z_print=0.0 on PEI bed -> 0 SUPPORTS!).
@@ -875,6 +933,16 @@ def generate_top_cover():
     ], segs=4)
     top = top - pry_l - pry_r
 
+    # Optional custom name engraving on compact safe PEI zones (deck_bl 80x19mm or deck_tr 23x40mm, 0-support!)
+    if engrave_text and engrave_text.strip():
+        engr = build_palm_engrave_solid(
+            engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font,
+            zone_id=engrave_zone, pos_x=engrave_x, pos_y=engrave_y, rot_deg=engrave_rot, edition="compact",
+        )
+        if engr is not None:
+            top = top - engr
+            print(f"  Applied compact top-cover engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
+
     # Pre-flip 180 deg around X axis so top surface (Z=17.50) sits flat at Z=0 on PEI build plate!
     # Exact inverse in 3D viewer: y_asm = 2*Y_MID - y_stl, z_asm = Z_TOP - z_stl (where Y_MID = -18.75, Z_TOP = 17.50)
     y_mid = 0.5 * (OUT_Y0 + OUT_Y1)  # -18.75
@@ -887,7 +955,7 @@ def generate_top_cover():
 
     return export_manifold_stl(
         top_print,
-        os.path.join(OUT_DIR, "top_cover_pla.stl"),
+        out_path or os.path.join(OUT_DIR, "top_cover_pla.stl"),
         "In Falsus 6K+Esc v2 CNC Flush Top Case (Pre-Flipped Face-Down 0-Support)",
     )
 
@@ -1009,7 +1077,8 @@ def generate_bottom_palmrest():
     )
 
 
-def generate_top_cover_palmrest(engrave_text="", engrave_size=None, engrave_depth=0.40, engrave_font=None, out_path=None):
+def generate_top_cover_palmrest(engrave_text="", engrave_size=None, engrave_depth=0.40, engrave_font=None,
+                                engrave_zone=None, engrave_x=None, engrave_y=None, engrave_rot=None, out_path=None):
     """
     Monolithic Seamless 0-deg Flush Top Cover (`top_cover_palmrest.stl`), pre-flipped FLAT FACE-DOWN on PEI bed!
       - 148.50 x 135.00 mm SINGLE ZERO-SEAM top surface from keyboard rear to palm rest front bevel!
@@ -1155,12 +1224,15 @@ def generate_top_cover_palmrest(engrave_text="", engrave_size=None, engrave_dept
     ], segs=4)
     top = top - pry_l - pry_r - pry_f
 
-    # 7b. Optional Custom Name Engraving on Palm-Rest Bottom-Right Flat Zone (0-support upside-down!)
+    # 7b. Optional Custom Name Engraving on Palm-Rest Flat PEI Zones (0-support upside-down!)
     if engrave_text and engrave_text.strip():
-        engr = build_palm_engrave_solid(engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font)
+        engr = build_palm_engrave_solid(
+            engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font,
+            zone_id=engrave_zone, pos_x=engrave_x, pos_y=engrave_y, rot_deg=engrave_rot, edition="palmrest",
+        )
         if engr is not None:
             top = top - engr
-            print(f"  Applied palm-rest bottom-right engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
+            print(f"  Applied palm-rest engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
 
     # 8. Pre-flip 180 deg around X axis so seamless top surface (Z=17.50) sits flat at Z_print=0.0 on PEI bed!
     # Inverse in 3D viewer: y_world = 2*Y_MID - y_stl (Y_MID = -47.50 -> -95.00 - y_stl), z_world = 17.50 - z_stl
@@ -1223,32 +1295,17 @@ FEET_MINI_SLOPE = [
 ]
 
 
-def build_minislope_engrave_solid(text, size_mm=None, depth_mm=0.40, font_path=None):
+def build_minislope_engrave_solid(text, size_mm=None, depth_mm=0.40, font_path=None,
+                                  zone_id=None, pos_x=None, pos_y=None, rot_deg=None):
     """
     Build recessed name-engraving cutter in `palm_slope_lid.stl` PEI PRINT coordinates (w = 0..depth_mm -> 0-deg overhang!).
-    Right-aligned at X=131.50, vertically centered on the 35.33mm flat Textured-PEI slope (v_center=19.50, max width 118mm).
+    Supports custom (pos_x, pos_y) in surface-local (u=right, v=-v_lid up) & CCW rot_deg, strictly clamped to 2.0mm safe zone.
     """
-    text = (text or "").strip()
-    if not text:
+    cs = _place_engrave_cross_section(
+        text, "minislope", zone_id=zone_id, pos_x=pos_x, pos_y=pos_y, rot_deg=rot_deg, size_mm=size_mm, font_path=font_path
+    )
+    if cs is None:
         return None
-    has_cjk = any(ord(c) > 0x2E80 for c in text)
-    if size_mm is None:
-        size_mm = 8.5 if has_cjk else 7.0
-    cs = _text_to_cross_section(text, size_mm, font_path=font_path)
-    if cs is None or cs.is_empty():
-        return None
-    x0, y0, x1, y1 = cs.bounds()
-    w = x1 - x0
-    max_w = 118.0
-    if w > max_w:
-        s = max_w / w
-        cs = cs.scale([s, s])
-        x0, y0, x1, y1 = cs.bounds()
-    # Upright text (+Y toward crest v=0) mapped into lid print space (u=X, v=-Y, w=-Z) via clean 180-deg X rotation!
-    v_center = 19.50
-    tx = 131.50 - x1
-    ty = -v_center - 0.5 * (y0 + y1)
-    cs = cs.translate([tx, ty])
     cutter = m3d.Manifold.extrude(cs, depth_mm + 0.25).translate([0.0, 0.0, -depth_mm])
     return cutter.rotate([180.0, 0.0, 0.0])
 
@@ -1485,7 +1542,8 @@ def generate_top_cover_mini_slope(out_path=None):
     )
 
 
-def generate_palm_slope_lid(engrave_text="", engrave_size=None, engrave_depth=0.40, engrave_font=None, out_path=None):
+def generate_palm_slope_lid(engrave_text="", engrave_size=None, engrave_depth=0.40, engrave_font=None,
+                            engrave_zone=None, engrave_x=None, engrave_y=None, engrave_rot=None, out_path=None):
     """
     3rd Edition — 16.5-deg Textured-PEI Face-Down Snap-On Palm Lid (`palm_slope_lid.stl`, 0-support!):
       - Entire 148.5 x 35.3mm ergonomic 16.5° palm surface sits 100% FLAT FACE-DOWN on Textured PEI (w=0)!
@@ -1563,10 +1621,13 @@ def generate_palm_slope_lid(engrave_text="", engrave_size=None, engrave_depth=0.
 
     # 6. Optional Custom Name Engraving directly on Textured-PEI Face (w = 0..depth_mm -> 0° overhang!)
     if engrave_text and engrave_text.strip():
-        engr = build_minislope_engrave_solid(engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font)
+        engr = build_minislope_engrave_solid(
+            engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font,
+            zone_id=engrave_zone, pos_x=engrave_x, pos_y=engrave_y, rot_deg=engrave_rot,
+        )
         if engr is not None:
             lid = lid - engr
-            print(f"  Applied 16.5-deg PEI palm-lid right-side engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
+            print(f"  Applied 16.5-deg PEI palm-lid engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
 
     return export_manifold_stl(
         lid,
@@ -1577,50 +1638,46 @@ def generate_palm_slope_lid(engrave_text="", engrave_size=None, engrave_depth=0.
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Generate v2 CNC-Style Flush 0-Support Enclosure STLs")
-    ap.add_argument("--engrave", default="", help="Optional custom name/text engraved on palm-rest / palm-slope-lid right zone (Chinese + Latin)")
+    ap.add_argument("--engrave", default="", help="Optional custom name/text engraved on any edition PEI safe zone (Chinese + Latin)")
     ap.add_argument("--engrave-size", type=float, default=None, help="Cap height in mm (default: 9.0/8.5mm CJK, 6.5/7.0mm Latin)")
     ap.add_argument("--engrave-depth", type=float, default=0.40, help="Recess depth in mm (default: 0.40mm = 2 layers)")
     ap.add_argument("--engrave-font", default=None, help="Optional path to custom bold TTF/OTF/TTC font")
+    ap.add_argument("--engrave-zone", default=None, help="Safe engraving zone id (palm/deck_bl/slope/deck_tr)")
+    ap.add_argument("--engrave-x", type=float, default=None, help="Custom center X (surface-local u, mm), auto-clamped to safe zone")
+    ap.add_argument("--engrave-y", type=float, default=None, help="Custom center Y (surface-local v, mm), auto-clamped to safe zone")
+    ap.add_argument("--engrave-rot", type=float, default=None, help="CCW rotation angle in degrees (-180..180)")
+    ap.add_argument("--only-compact-top", action="store_true", help="Only regenerate top_cover_pla.stl (fast custom engraving mode)")
     ap.add_argument("--only-palm-top", action="store_true", help="Only regenerate top_cover_palmrest.stl (fast custom engraving mode)")
     ap.add_argument("--only-minislope-lid", "--only-minislope-top", dest="only_minislope_lid", action="store_true",
                     help="Only regenerate palm_slope_lid.stl (fast custom engraving mode)")
     ap.add_argument("--out", default=None, help="Custom output path when using --only-*")
     args = ap.parse_args()
 
+    engr_kw = dict(
+        engrave_text=args.engrave,
+        engrave_size=args.engrave_size,
+        engrave_depth=args.engrave_depth,
+        engrave_font=args.engrave_font,
+        engrave_zone=args.engrave_zone,
+        engrave_x=args.engrave_x,
+        engrave_y=args.engrave_y,
+        engrave_rot=args.engrave_rot,
+    )
+
     print("=== Generating v2 CNC-Style Flush 0-Support Enclosure STLs (manifold3d) ===")
-    if args.only_palm_top:
-        generate_top_cover_palmrest(
-            engrave_text=args.engrave,
-            engrave_size=args.engrave_size,
-            engrave_depth=args.engrave_depth,
-            engrave_font=args.engrave_font,
-            out_path=args.out,
-        )
+    if args.only_compact_top:
+        generate_top_cover(**engr_kw, out_path=args.out)
+    elif args.only_palm_top:
+        generate_top_cover_palmrest(**engr_kw, out_path=args.out)
     elif args.only_minislope_lid:
-        generate_palm_slope_lid(
-            engrave_text=args.engrave,
-            engrave_size=args.engrave_size,
-            engrave_depth=args.engrave_depth,
-            engrave_font=args.engrave_font,
-            out_path=args.out,
-        )
+        generate_palm_slope_lid(**engr_kw, out_path=args.out)
     else:
         generate_bottom_case()
         generate_plate_stl()
-        generate_top_cover()
+        generate_top_cover(**engr_kw)
         generate_bottom_palmrest()
-        generate_top_cover_palmrest(
-            engrave_text=args.engrave,
-            engrave_size=args.engrave_size,
-            engrave_depth=args.engrave_depth,
-            engrave_font=args.engrave_font,
-        )
+        generate_top_cover_palmrest(**engr_kw)
         generate_bottom_mini_slope()
         generate_top_cover_mini_slope()
-        generate_palm_slope_lid(
-            engrave_text=args.engrave,
-            engrave_size=args.engrave_size,
-            engrave_depth=args.engrave_depth,
-            engrave_font=args.engrave_font,
-        )
+        generate_palm_slope_lid(**engr_kw)
     print("All v2 Compact + Flat Palm-Rest + 16.5-deg Dual-PEI Mini-Slope STLs generated and verified watertight (NoError)!")
