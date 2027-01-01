@@ -19,6 +19,7 @@ import {
   FEET_MINISLOPE,
   FEET_PALM,
   KEYS,
+  MINI_COIN_STACKS,
   MOUNT_HOLES,
   PART_CATALOG,
   RP_POS,
@@ -241,10 +242,10 @@ function ScrewMesh({ position }: { position: [number, number, number] }) {
   return <primitive object={cloned} position={position} />;
 }
 
-/** Real 1-jiao coin stack (7 coins, seated flush on 2.45mm vault floor!) */
-function CoinStack({ cx, cy }: { cx: number; cy: number }) {
+/** Real 1-jiao coin stack (default 7 coins for palmrest, 3 coins for minislope, seated flush on 2.45mm floor!) */
+function CoinStack({ cx, cy, count = 7 }: { cx: number; cy: number; count?: number }) {
   const { scene } = useGLTF('./models/coin_1jiao.glb');
-  const copies = useMemo(() => Array.from({ length: 7 }, () => scene.clone(true)), [scene]);
+  const copies = useMemo(() => Array.from({ length: count }, () => scene.clone(true)), [scene, count]);
   return (
     <group position={[cx, cy, 2.45]}>
       {copies.map((c, i) => (
@@ -500,6 +501,17 @@ function FullKeyboardAssembly({
     },
   });
 
+  const palmLidScene = useRecoloredScene('./models/palm_slope_lid.glb', {
+    '*': {
+      color: colors.topCover,
+      roughness: rough,
+      metalness: met,
+      transparent: xray,
+      opacity: xray ? 0.28 : 1.0,
+      depthWrite: !xray,
+    },
+  });
+
   const plateScene = useRecoloredScene('./models/plate.glb', {
     '*': {
       color: colors.plate,
@@ -513,7 +525,7 @@ function FullKeyboardAssembly({
   const railMap = useMemo(() => Object.fromEntries(ASSEMBLY_RAILS.map((r) => [r.id, r])), []);
   const feet = isPalm ? FEET_PALM : isMiniSlope ? FEET_MINISLOPE : FEET_COMPACT;
 
-  const centerY = isPalm ? -47.5 : isMiniSlope ? -26.5 : -18.75;
+  const centerY = isPalm ? -47.5 : isMiniSlope ? -37.3 : -18.75;
 
   return (
     <group rotation={[-Math.PI / 2, 0, 0]} scale={SCALE}>
@@ -539,8 +551,8 @@ function FullKeyboardAssembly({
           ))}
         </RailDraggable>
 
-        {/* Rail: 12 Stacks x 7 1-Jiao Coins (Palm-Rest Edition Only) */}
-        {isPalm && (
+        {/* Rail: Optional 1-Jiao Coin Stacks (Palm-Rest 12x7 / Mini-Slope 6x3) */}
+        {(isPalm || isMiniSlope) && (
           <RailDraggable
             id="coins"
             travel={railMap.coins.travel}
@@ -553,8 +565,8 @@ function FullKeyboardAssembly({
             onChange={(v) => onRailChange('coins', v)}
             onDragStateChange={onDragStateChange}
           >
-            {COIN_STACKS.map(([cx, cy], idx) => (
-              <CoinStack key={idx} cx={cx} cy={cy} />
+            {(isPalm ? COIN_STACKS : MINI_COIN_STACKS).map(([cx, cy], idx) => (
+              <CoinStack key={idx} cx={cx} cy={cy} count={isPalm ? 7 : 3} />
             ))}
           </RailDraggable>
         )}
@@ -639,7 +651,7 @@ function FullKeyboardAssembly({
           ))}
         </RailDraggable>
 
-        {/* Rail: Monolithic Top Cover (switches live to REAL WASM-engraved mesh when engraving is active!) */}
+        {/* Rail: Main Top Cover (switches live to REAL WASM-engraved mesh on Palm-Rest edition!) */}
         <RailDraggable
           id="top_cover"
           travel={railMap.top_cover.travel}
@@ -652,7 +664,7 @@ function FullKeyboardAssembly({
           onChange={(v) => onRailChange('top_cover', v)}
           onDragStateChange={onDragStateChange}
         >
-          {(isPalm || isMiniSlope) && engraveResult && engraveResult.edition === edition ? (
+          {isPalm && engraveResult && engraveResult.edition === 'palmrest' ? (
             <group>
               <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
                 <meshStandardMaterial
@@ -674,6 +686,44 @@ function FullKeyboardAssembly({
             <primitive object={topScene} />
           )}
         </RailDraggable>
+
+        {/* Rail: 16.5-deg Textured-PEI Snap-On Palm Lid (Mini-Slope Edition Only, slides cleanly along 16.5-deg normal!) */}
+        {isMiniSlope && (
+          <RailDraggable
+            id="palm_lid"
+            travel={railMap.palm_lid.travel}
+            guideAnchor={railMap.palm_lid.guideAnchor}
+            accent={railMap.palm_lid.accent}
+            value={rails.palm_lid}
+            enabled={dragEnabled}
+            activeId={activeRail}
+            onHover={onHoverRail}
+            onChange={(v) => onRailChange('palm_lid', v)}
+            onDragStateChange={onDragStateChange}
+          >
+            {engraveResult && engraveResult.edition === 'minislope' ? (
+              <group>
+                <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
+                  <meshStandardMaterial
+                    color={colors.topCover}
+                    roughness={rough}
+                    metalness={met}
+                    transparent={xray}
+                    opacity={xray ? 0.28 : 1.0}
+                    depthWrite={!xray}
+                  />
+                </mesh>
+                {colors.engraveUseAms && !xray && (
+                  <mesh geometry={engraveResult.infillGeometry}>
+                    <meshStandardMaterial color={colors.engraveInfill} roughness={0.40} metalness={0.05} />
+                  </mesh>
+                )}
+              </group>
+            ) : (
+              <primitive object={palmLidScene} />
+            )}
+          </RailDraggable>
+        )}
 
         {/* Rail: 6x Sculpted PBT Keycaps */}
         <RailDraggable
@@ -865,7 +915,7 @@ function PartInspectorStage({
         m.receiveShadow = true;
         if (m.material) m.material = (m.material as THREE.Material).clone();
         const std = m.material as THREE.MeshStandardMaterial;
-        if (partId === 'top_cover') {
+        if (partId === 'top_cover' || partId === 'palm_lid') {
           std.color.set(colors.topCover);
           std.roughness = rough;
           std.metalness = met;
@@ -913,12 +963,27 @@ function PartInspectorStage({
     );
   }
 
-  if (partId === 'top_cover' && (isPalm || isMiniSlope) && engraveResult && engraveResult.edition === edition) {
-    const yc = isMiniSlope ? 26.5 : 47.5;
-    const zc = isMiniSlope ? -8.75 : -11.5;
+  if (partId === 'top_cover' && isPalm && engraveResult && engraveResult.edition === 'palmrest') {
     return (
       <group rotation={[-Math.PI / 2, 0, 0]} scale={SCALE * 1.05} position={[0, 0.12, 0]}>
-        <group position={[-66.75, yc, zc]}>
+        <group position={[-66.75, 47.5, -11.5]}>
+          <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
+            <meshStandardMaterial color={colors.topCover} roughness={rough} metalness={met} />
+          </mesh>
+          {colors.engraveUseAms && (
+            <mesh geometry={engraveResult.infillGeometry}>
+              <meshStandardMaterial color={colors.engraveInfill} roughness={0.40} metalness={0.05} />
+            </mesh>
+          )}
+        </group>
+      </group>
+    );
+  }
+
+  if (partId === 'palm_lid' && engraveResult && engraveResult.edition === 'minislope') {
+    return (
+      <group rotation={[-Math.PI / 2, 0, 0]} scale={SCALE * 1.15} position={[0, 0.14, 0]}>
+        <group position={[-66.75, 76.2, -10.5]}>
           <mesh geometry={engraveResult.topGeometry} castShadow receiveShadow>
             <meshStandardMaterial color={colors.topCover} roughness={rough} metalness={met} />
           </mesh>
@@ -978,9 +1043,9 @@ function CameraRig({
       camera.position.set(1.40 * mul, 1.75 * mul, 2.25 * mul);
     } else {
       camera.position.set(
-        (edition === 'palmrest' ? 0.25 : edition === 'minislope' ? 0.22 : 0.18) * mul,
-        (edition === 'palmrest' ? 1.92 : edition === 'minislope' ? 1.52 : 1.55) * mul,
-        (edition === 'palmrest' ? 1.82 : edition === 'minislope' ? 1.58 : 1.45) * mul
+        (edition === 'palmrest' ? 0.25 : edition === 'minislope' ? 0.24 : 0.18) * mul,
+        (edition === 'palmrest' ? 1.92 : edition === 'minislope' ? 1.76 : 1.55) * mul,
+        (edition === 'palmrest' ? 1.82 : edition === 'minislope' ? 1.70 : 1.45) * mul
       );
     }
     if (controlsRef.current) {
@@ -1115,6 +1180,7 @@ useGLTF.preload('./models/case_bottom_palmrest.glb');
 useGLTF.preload('./models/top_cover_palmrest.glb');
 useGLTF.preload('./models/case_bottom_mini_slope.glb');
 useGLTF.preload('./models/top_cover_mini_slope.glb');
+useGLTF.preload('./models/palm_slope_lid.glb');
 useGLTF.preload('./models/plate.glb');
 useGLTF.preload('./models/pcb_v2.glb');
 useGLTF.preload('./models/rp2040_zero.glb');

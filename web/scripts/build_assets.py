@@ -117,6 +117,7 @@ def build_enclosure_assets():
         "top_cover_pla.stl",
         "top_cover_palmrest.stl",
         "top_cover_mini_slope.stl",
+        "palm_slope_lid.stl",
     ]
     for fn in stl_files:
         shutil.copy2(os.path.join(STL_SRC, fn), os.path.join(STL_PUB, fn))
@@ -128,7 +129,8 @@ def build_enclosure_assets():
     plate = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "plate_1.6mm_pla.stl")), cad.PCB_Y0 + 0.25, cad.PCB_Y1 - 0.25, 14.10)
     top_c = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_pla.stl")), cad.OUT_Y0, cad.OUT_Y1, cad.Z_TOP)
     top_p = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_palmrest.stl")), cad.PALM_Y0, cad.OUT_Y1, cad.Z_TOP)
-    top_m = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_mini_slope.stl")), cad.MINI_Y_NOSE, cad.OUT_Y1, cad.Z_TOP)
+    top_m = unflip_x(load_stl_manifold(os.path.join(STL_SRC, "top_cover_mini_slope.stl")), cad.OUT_Y0, cad.OUT_Y1, cad.Z_TOP)
+    lid_m = load_stl_manifold(os.path.join(STL_SRC, "palm_slope_lid.stl")).transform(cad.M_MINI_LID_TO_WORLD)
 
     export_scene_glb([("case_bottom_compact", m3d_to_trimesh(bot_c, (38, 42, 50, 255), 0.05, 0.52, "case_bottom"))],
                      os.path.join(MOD_DIR, "case_bottom_compact.glb"))
@@ -144,6 +146,8 @@ def build_enclosure_assets():
                      os.path.join(MOD_DIR, "top_cover_palmrest.glb"))
     export_scene_glb([("top_cover_mini_slope", m3d_to_trimesh(top_m, (52, 58, 68, 255), 0.05, 0.50, "top_cover"))],
                      os.path.join(MOD_DIR, "top_cover_mini_slope.glb"))
+    export_scene_glb([("palm_slope_lid", m3d_to_trimesh(lid_m, (52, 58, 68, 255), 0.05, 0.50, "palm_slope_lid"))],
+                     os.path.join(MOD_DIR, "palm_slope_lid.glb"))
 
 
 # ==================== 2. OFFICIAL WAVESHARE RP2040-ZERO STEP -> GLB ====================

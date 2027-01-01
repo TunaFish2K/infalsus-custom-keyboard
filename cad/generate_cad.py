@@ -1179,60 +1179,61 @@ def generate_top_cover_palmrest(engrave_text="", engrave_size=None, engrave_dept
     )
 
 
-# ===================== 6 & 7. BENT-RIBBON 45.7-DEG MINI-SLOPE EDITION (3RD EDITION: 2-PART 0-SUPPORT) =====================
-MINI_Y_CREST   = -56.50                          # seamless 45.7-deg front slope starts cleanly in front of Spacebar
-MINI_Y_NOSE    = -73.00                          # +15.5mm past compact (-57.50) -> total 148.50 x 93.00 x 17.50 mm (~1/4 palmrest!)
-MINI_Z_CH      = 0.60                            # 0.60mm 45-deg bottom edge chamfer
-MINI_RUN       = MINI_Y_CREST - MINI_Y_NOSE      # 16.50 mm
-MINI_DROP      = Z_TOP - MINI_Z_CH               # 16.90 mm
-MINI_RAD       = math.atan2(MINI_DROP, MINI_RUN) # 45.69 deg from desk -> 44.31 deg overhang upside-down (<=45 deg, 0 supports!)
-MINI_DEG       = math.degrees(MINI_RAD)
-MINI_SLANT     = math.hypot(MINI_RUN, MINI_DROP) # 23.62 mm continuous seamless front slope slant height!
-MINI_CA, MINI_SA = math.cos(MINI_RAD), math.sin(MINI_RAD)
-MINI_SLOPE_K   = MINI_RUN / MINI_DROP            # dY/dZ = 0.97633
-MINI_SEAM_GAP  = 0.25                            # crisp 0.25mm CNC shadow seam along parallel 45.7-deg side bend
-MINI_R_FRONT   = 3.20                            # clean R3.2 front nose corners (tangent -69.80 clears seam -68.98 by 0.82mm!)
-MINI_BOT_R_FRONT = 1.00                          # recessed inner corner behind bent ribbon for flush side seam
+# ===================== 6, 7 & 8. 16.5-DEG DUAL-PEI SNAP-ON MINI-SLOPE EDITION (4-PART 1-PLATE 0-SUPPORT) =====================
+# Ergonomically tailored for resting the lower 1/4 of the palm on the keyboard edge while fingers sit on ASDF+Space:
+#   - 16.5-deg gentle ergonomic palm slope (tan 16.5° = 0.296 < skin-PETG friction μ -> zero slip, halves wrist extension!)
+#   - BOTH big visual/touch surfaces (`top_cover_mini_slope.stl` AND `palm_slope_lid.stl`) print 100% FLAT FACE-DOWN on Textured PEI!
+#   - Flush straight side walls (X=-7.50..141.00) with zero corner shelf & unbroken 1.0mm CNC V-groove waist (Z=11.50 -> 13.93°)
+#   - Symmetrical twin 3-stage rounded convex shadow groove between top cover & palm lid: 0.000mm^3 independent zero-scratch removal!
+#   - Optional hidden mini counterweight vault under palm_slope_lid + front silicone feet directly under slope (zero tipping!)
+MINI_THETA_DEG   = 16.5
+MINI_THETA_RAD   = math.radians(MINI_THETA_DEG)
+MINI_CA, MINI_SA = math.cos(MINI_THETA_RAD), math.sin(MINI_THETA_RAD)
+MINI_Y_NOSE      = -94.60                          # total depth 148.50 x 114.60 x 17.50 mm (-20.4mm shorter than full palmrest!)
+MINI_Y_CREST     = -58.00                          # palm lid rear wall strictly <= -58.00 (0.50mm clear of top cover -57.50!)
+MINI_Z_CREST     = 16.75                           # PEI flat edge starts at (-59.17, 16.40) -> tangent to top cover (-55.52, 17.50)!
+MINI_SLANT       = 38.05                           # full lid slant length along 16.5-deg plane (35.33mm uninterrupted flat PEI!)
+MINI_WAIST_Z1    = 2.30                            # front waist Z at Y_NOSE (unbroken 13.93° CNC V-groove from (Y=-57.50, Z=11.50)!)
+MINI_WAIST_RAD   = math.atan2(Z_SPLIT - MINI_WAIST_Z1, OUT_Y0 - MINI_Y_NOSE)
+MINI_W_CA, MINI_W_SA = math.cos(MINI_WAIST_RAD), math.sin(MINI_WAIST_RAD)
+MINI_WAIST_S_NOSE = math.hypot(OUT_Y0 - MINI_Y_NOSE, Z_SPLIT - MINI_WAIST_Z1)  # 38.22 mm
+MINI_CLIP_V0, MINI_CLIP_V1 = 9.0, 21.0             # 12mm wide low-strain left/right cantilever snap clips for palm_slope_lid
+MINI_PRY_X0, MINI_PRY_X1   = 58.5, 75.0            # hidden 16.5-18mm front-center fingernail pry cove (zero metal tools!)
 
-# Rigid transform from Mini-Slope Surface Local (x, s, n) -> World (X, Y, Z) for right-side 3D engraving:
-#   s = 0 at top crest (Y=-56.50, Z=17.50), s = -MINI_SLANT (-23.62) at bottom nose (Y=-73.00, Z=0.60)
-#   n = 0 ON the finished 45.7-deg slope face; n < 0 goes INWARD into solid ribbon!
-M_MINI_SLOPE_TO_WORLD = np.array([
+# Right-handed rigid transform (det = +1): palm_slope_lid PEI print coords (u=X, v=down-slope, w=up from PEI bed) -> World (X, Y, Z)
+# Equivalent elementary transform in Three.js/WASM: rotateX(180 + 16.5 deg) then translate(0, MINI_Y_CREST, MINI_Z_CREST)!
+M_MINI_LID_TO_WORLD = np.array([
     [1.0,  0.0,      0.0,       0.0],
-    [0.0,  MINI_CA, -MINI_SA,   MINI_Y_CREST],
-    [0.0,  MINI_SA,  MINI_CA,   Z_TOP],
+    [0.0, -MINI_CA,  MINI_SA,   MINI_Y_CREST],
+    [0.0, -MINI_SA, -MINI_CA,   MINI_Z_CREST],
+], dtype=np.float64)
+M_WORLD_TO_MINI_LID = np.linalg.inv(np.vstack([M_MINI_LID_TO_WORLD, [0.0, 0.0, 0.0, 1.0]]))[:3, :]
+
+# Continuous unbroken side waist frame: origin at (0, OUT_Y0=-57.50, Z_SPLIT=11.50), +s toward front nose, +n normal UP
+M_MINI_WAIST_TO_WORLD = np.array([
+    [1.0,  0.0,       0.0,        0.0],
+    [0.0, -MINI_W_CA, -MINI_W_SA, OUT_Y0],
+    [0.0, -MINI_W_SA,  MINI_W_CA, Z_SPLIT],
 ], dtype=np.float64)
 
-# Front 3 silicone feet sit directly under the front slope (Y=-56.50 -> front edge -64.30 inside solid 3.3mm floor -> ZERO tipping!)
+# Front 3 silicone feet sit directly beneath the 16.5-deg front palm slope (Y=-83.0 -> contact edge -90.15, >27mm clear of H3, ZERO tipping!)
 FEET_MINI_SLOPE = [
     (  6.00,   9.00), ( 66.75,   9.00), (116.00,   9.00),
-    ( 16.00, -56.50), ( 66.75, -56.50), (117.50, -56.50),
+    ( 16.00, -83.00), ( 66.75, -83.00), (117.50, -83.00),
 ]
 
 
-def _mini_y_outer(z):
-    return MINI_Y_CREST - (Z_TOP - z) * MINI_SLOPE_K
-
-
-def _mini_y_seam_bot(z):
-    return OUT_Y0 - (Z_SPLIT - z) * MINI_SLOPE_K
-
-
-def _mini_y_seam_top(z):
-    return _mini_y_seam_bot(z) - MINI_SEAM_GAP
-
-
-def build_minislope_engrave_solid(text, size_mm=None, depth_mm=0.45, font_path=None):
+def build_minislope_engrave_solid(text, size_mm=None, depth_mm=0.40, font_path=None):
     """
-    Build recessed name-engraving cutter on the seamless 45.7-deg Mini-Slope front right zone
-    (right-aligned at X=131.50, vertically centered on the 23.62mm slant, max width 118mm, 0-support!).
+    Build recessed name-engraving cutter in `palm_slope_lid.stl` PEI PRINT coordinates (w = 0..depth_mm -> 0-deg overhang!).
+    Right-aligned at X=131.50, vertically centered on the 35.33mm flat Textured-PEI slope (v_center=19.50, max width 118mm).
     """
     text = (text or "").strip()
     if not text:
         return None
     has_cjk = any(ord(c) > 0x2E80 for c in text)
     if size_mm is None:
-        size_mm = 8.5 if has_cjk else 7.2
+        size_mm = 8.5 if has_cjk else 7.0
     cs = _text_to_cross_section(text, size_mm, font_path=font_path)
     if cs is None or cs.is_empty():
         return None
@@ -1243,38 +1244,65 @@ def build_minislope_engrave_solid(text, size_mm=None, depth_mm=0.45, font_path=N
         s = max_w / w
         cs = cs.scale([s, s])
         x0, y0, x1, y1 = cs.bounds()
+    # Upright text (+Y toward crest v=0) mapped into lid print space (u=X, v=-Y, w=-Z) via clean 180-deg X rotation!
+    v_center = 19.50
     tx = 131.50 - x1
-    ts = -0.5 * MINI_SLANT - 0.5 * (y0 + y1)
-    cs = cs.translate([tx, ts])
-    cutter_loc = m3d.Manifold.extrude(cs, depth_mm + 0.40).translate([0.0, 0.0, -depth_mm])
-    return cutter_loc.transform(M_MINI_SLOPE_TO_WORLD)
+    ty = -v_center - 0.5 * (y0 + y1)
+    cs = cs.translate([tx, ty])
+    cutter = m3d.Manifold.extrude(cs, depth_mm + 0.25).translate([0.0, 0.0, -depth_mm])
+    return cutter.rotate([180.0, 0.0, 0.0])
 
 
 def generate_bottom_mini_slope():
     """
-    3rd Edition — Matching 45.7-deg Trapezoid Bottom Case (`case_bottom_mini_slope.stl`, 0-support upright!):
-      - Footprint: 148.50 x 88.73 x 11.50 mm (front face slopes upward at 45.7 deg -> 0-deg overhang!)
-      - Mates flush inside the Bent-Ribbon Top Cover's parallel 45.7-deg underside with 0.25mm CNC shadow seam
-      - 100% shared PCB bay, 5x M2x6 bosses, 6x Kailh anti-popout anvils, 4x hidden snap pockets, USB-C bay & side pry notches
-      - 6x Ø15.6x1.0mm recessed silicone foot pockets with front row directly under the slope (zero front-tipping!)
+    3rd Edition — Seamless-Side 16.5-deg Sloped Bottom Chassis (`case_bottom_mini_slope.stl`, upright 0-support!):
+      - Footprint: 148.50 x 114.60 x 11.50 mm (straight flush side walls, unbroken Z=11.50 -> 13.93° CNC waist V-groove)
+      - Rear PCB bay: 100% shared mounting geometry (5x M2x6 bosses, 6x Kailh anvils, 4x clip pockets, USB-C bay, side pry grooves)
+      - Front mini counterweight vault (Z_floor=2.45mm, 45° self-centering inner rim chamfer, 2x 41° side snap pockets)
+      - Front-center hidden 45° fingernail pry cove (zero metal tools!) + 6x Ø15.6x1.0mm foot pockets (front row at Y=-83.0 -> 0 tipping!)
     """
     in_x0 = OUT_X0 + WALL_OUT     # -5.20
     in_x1 = OUT_X1 - WALL_OUT     # 138.70
     in_y0 = OUT_Y0 + WALL_OUT     # -55.20
     in_y1 = OUT_Y1 - WALL_OUT     # 17.70
     in_r  = OUT_R - WALL_OUT      # 2.20
+    lid_in_v0, lid_in_v1 = 5.40, MINI_SLANT - WALL_OUT - 0.50
 
-    body = loft_rounded_rect_layers_2r([
-        (0.00,           OUT_X0 + 0.60, _mini_y_seam_bot(MINI_Z_CH) + 0.60, OUT_X1 - 0.60, OUT_Y1 - 0.60, MINI_BOT_R_FRONT - 0.40, OUT_R - 0.60),
-        (MINI_Z_CH,      OUT_X0,        _mini_y_seam_bot(MINI_Z_CH),        OUT_X1,        OUT_Y1,        MINI_BOT_R_FRONT,        OUT_R),
-        (Z_SPLIT - 0.50, OUT_X0,        _mini_y_seam_bot(Z_SPLIT - 0.50),   OUT_X1,        OUT_Y1,        MINI_BOT_R_FRONT,        OUT_R),
-        (Z_SPLIT,        OUT_X0 + 0.50, _mini_y_seam_bot(Z_SPLIT) + 0.40,   OUT_X1 - 0.50, OUT_Y1 - 0.50, MINI_BOT_R_FRONT - 0.30, OUT_R - 0.50),
+    # 1. Single monolithic outer shell (Y = MINI_Y_NOSE..OUT_Y1, R4.5 at front & rear corners only -> flush straight side walls!)
+    bot_env = loft_rounded_rect_layers([
+        (0.00,  OUT_X0 + 0.60, MINI_Y_NOSE + 0.60, OUT_X1 - 0.60, OUT_Y1 - 0.60, OUT_R - 0.60),
+        (0.60,  OUT_X0,        MINI_Y_NOSE,        OUT_X1,        OUT_Y1,        OUT_R),
+        (14.00, OUT_X0,        MINI_Y_NOSE,        OUT_X1,        OUT_Y1,        OUT_R),
     ], segs=14)
 
-    pcb_cav = extrude_poly(rounded_rect_pts(in_x0, in_y0, in_x1, in_y1, in_r, segs=12), Z_FLOOR, Z_SPLIT + 1.0)
-    body = body - pcb_cav
+    # Rear horizontal waist cap (Z <= 11.50, 0.50mm waist chamfer) + Front 13.93° unbroken waist cap (n <= -0.02, 0.50mm waist chamfer)
+    rear_cap = loft_rounded_rect_layers_2r([
+        (-1.00,          OUT_X0 - 2.0,  OUT_Y0 - 0.02, OUT_X1 + 2.0,  OUT_Y1 + 2.0,  0.20, OUT_R),
+        (Z_SPLIT - 0.50, OUT_X0,        OUT_Y0 - 0.02, OUT_X1,        OUT_Y1,        0.20, OUT_R),
+        (Z_SPLIT,        OUT_X0 + 0.50, OUT_Y0 - 0.02, OUT_X1 - 0.50, OUT_Y1 - 0.50, 0.20, OUT_R - 0.50),
+    ], segs=14)
+    front_cap = loft_rounded_rect_layers_2r([
+        (-15.00, OUT_X0 - 2.0,  -0.02, OUT_X1 + 2.0,  MINI_WAIST_S_NOSE + 3.0,  0.20, OUT_R),
+        (-0.52,  OUT_X0,        -0.02, OUT_X1,        MINI_WAIST_S_NOSE,        0.20, OUT_R),
+        (-0.02,  OUT_X0 + 0.50, -0.02, OUT_X1 - 0.50, MINI_WAIST_S_NOSE - 0.50, 0.20, OUT_R - 0.50),
+    ], segs=14).transform(M_MINI_WAIST_TO_WORLD)
+    body = bot_env ^ (rear_cap + front_cap)
 
-    # 5x Circular gusseted M2x6 bosses
+    # 2. Carve Rear PCB bay (Z_FLOOR=3.30) + Front Mini Counterweight Vault (Z_floor=2.45 + 0.50mm 45° self-centering rim lead-in!)
+    pcb_cav = extrude_poly(rounded_rect_pts_2r(in_x0, in_y0, in_x1, in_y1, 0.80, in_r, segs=12), Z_FLOOR, Z_SPLIT + 1.0)
+    vault_cav_base = extrude_poly(
+        rounded_rect_pts_2r(in_x0, lid_in_v0, in_x1, lid_in_v1, 0.80, in_r, segs=10),
+        1.50, 20.00
+    ).transform(M_MINI_LID_TO_WORLD) ^ box(in_x0 - 1.0, MINI_Y_NOSE, PALM_FLOOR_Z, in_x1 + 1.0, -57.95, 20.0)
+    # 0.45mm 45-deg self-centering lead-in chamfer around vault rim (n = -0.50 .. +0.30 in waist frame -> 0° overhang upright!)
+    vault_lead = loft_rounded_rect_layers_2r([
+        (3.60, in_x0,        lid_in_v0,        in_x1,        lid_in_v1,        0.80, in_r),
+        (3.10, in_x0 - 0.45, lid_in_v0 - 0.45, in_x1 + 0.45, lid_in_v1 + 0.45, 0.90, in_r + 0.45),
+        (2.40, in_x0 - 0.45, lid_in_v0 - 0.45, in_x1 + 0.45, lid_in_v1 + 0.45, 0.90, in_r + 0.45),
+    ], segs=10).transform(M_MINI_LID_TO_WORLD) ^ box(in_x0 - 2.0, MINI_Y_NOSE, PALM_FLOOR_Z + 0.20, in_x1 + 2.0, -57.95, 20.0)
+    body = body - pcb_cav - vault_cav_base - vault_lead
+
+    # 3. 5x Circular gusseted M2x6 bosses (identical to compact bottom case!)
     for mx, my in MOUNT_HOLES:
         body = body + cyl(mx, my, Z_FLOOR - 0.2, Z_PCB_BOT, 3.10, 3.10, segs=36)
         body = body + cyl(mx, my, Z_FLOOR - 0.2, Z_FLOOR + 1.30, 3.90, 3.10, segs=36)
@@ -1282,7 +1310,7 @@ def generate_bottom_mini_slope():
         body = body - cyl(mx, my, 2.60, Z_PCB_BOT + 0.1, 0.825, 0.825, segs=32)
         body = body - cyl(mx, my, Z_PCB_BOT - 0.45, Z_PCB_BOT + 0.1, 0.825, 1.30, segs=32)
 
-    # 4x Hidden internal low-strain snap pockets (identical to compact bottom case!)
+    # 4. 4x Hidden internal low-strain snap pockets for top_cover_mini_slope
     pz0, pz1, pz2, pz3 = POCKET_Z
     for x0, x1 in CLIP_FRONT_X:
         prof = [
@@ -1298,7 +1326,21 @@ def generate_bottom_mini_slope():
         ]
         body = body - loft_xz_prism(x0 - 0.6, x1 + 0.6, prof)
 
-    # Rear USB-C open-top U-slot + left/right waist pry grooves
+    # 5. 2x Hidden internal low-strain side snap pockets for palm_slope_lid (strict CCW winding in (x, w), 0.15mm seated clearance!)
+    pd_lid = 0.60
+    pk_l = [
+        (in_x0 + 0.20, 4.65), (in_x0 + 0.20, 6.95), (in_x0, 6.95),
+        (in_x0 - pd_lid, 6.30), (in_x0 - pd_lid, 5.30), (in_x0, 4.65),
+    ]
+    pk_r = [
+        (in_x1 - 0.20, 4.65), (in_x1, 4.65),
+        (in_x1 + pd_lid, 5.30), (in_x1 + pd_lid, 6.30),
+        (in_x1, 6.95), (in_x1 - 0.20, 6.95),
+    ]
+    body = body - loft_yz_prism(MINI_CLIP_V0 - 0.6, MINI_CLIP_V1 + 0.6, pk_l).transform(M_MINI_LID_TO_WORLD)
+    body = body - loft_yz_prism(MINI_CLIP_V0 - 0.6, MINI_CLIP_V1 + 0.6, pk_r).transform(M_MINI_LID_TO_WORLD)
+
+    # 6. Rear USB-C U-slot + left/right waist pry grooves + front-center hidden 45° fingernail pry cove (all 0-support!)
     body = body - box(USBC_X0, in_y1 - 0.5, USBC_Z0, USBC_X1, OUT_Y1 + 1.0, Z_SPLIT + 1.0)
     pry_l = loft_rounded_rect_layers([
         (Z_SPLIT - 0.70, OUT_X0 - 0.5, PRY_Y0 + 0.7, OUT_X0 + 0.1, PRY_Y1 - 0.7, 0.2),
@@ -1308,25 +1350,30 @@ def generate_bottom_mini_slope():
         (Z_SPLIT - 0.70, OUT_X1 - 0.1, PRY_Y0 + 0.7, OUT_X1 + 0.5, PRY_Y1 - 0.7, 0.2),
         (Z_SPLIT + 0.20, OUT_X1 - 1.0, PRY_Y0,       OUT_X1 + 0.5, PRY_Y1,       0.2),
     ], segs=4)
-    body = body - pry_l - pry_r
+    # Front-center fingernail pry cove: 45° bottom ramp opening cleanly through the sloped front waist (0° overhang upright!)
+    pry_f = loft_rounded_rect_layers([
+        (1.30, MINI_PRY_X0 + 0.9, MINI_Y_NOSE - 0.5, MINI_PRY_X1 - 0.9, MINI_Y_NOSE + 0.1, 0.2),
+        (2.30, MINI_PRY_X0,       MINI_Y_NOSE - 0.5, MINI_PRY_X1,       MINI_Y_NOSE + 1.1, 0.2),
+        (3.80, MINI_PRY_X0,       MINI_Y_NOSE - 0.5, MINI_PRY_X1,       MINI_Y_NOSE + 1.1, 0.2),
+    ], segs=4)
+    body = body - pry_l - pry_r - pry_f
     body = _add_socket_anvils(body)
     body = _cut_foot_recesses(body, FEET_MINI_SLOPE)
 
     return export_manifold_stl(
         body,
         os.path.join(OUT_DIR, "case_bottom_mini_slope.stl"),
-        "In Falsus 6K+Esc v2 Mini-Slope Trapezoid Bottom Case (0-Support FDM)",
+        "In Falsus 6K+Esc v2 16.5-deg Mini-Slope Bottom Case + Vault (0-Support FDM)",
     )
 
 
-def generate_top_cover_mini_slope(engrave_text="", engrave_size=None, engrave_depth=0.45, engrave_font=None, out_path=None):
+def generate_top_cover_mini_slope(out_path=None):
     """
-    3rd Edition — Bent-Ribbon 45.7-deg Mini-Slope Top Cover (`top_cover_mini_slope.stl`, pre-flipped 0-support!):
-      - Footprint: 148.50 x 93.00 x 17.50 mm (+15.5mm past compact = ~1/4 of flat palmrest!)
-      - Horizontal top shell (Z=11.5..17.5) bends cleanly at 45.7 deg as a parallel uniform ribbon straight down to Z=0.0!
-      - Entire 23.62mm front slope is ONE seamless piece on the top cover (zero horizontal waist break, zero side triangle!)
-      - 100% 0-support upside-down print (outer slope 44.3 deg <= 45 deg; inner diagonal faces upward = 0 deg overhang!)
-      - Optional right-side 3D boolean engraving right on the seamless 45.7-deg front slope!
+    3rd Edition — Seamless-Side Textured-PEI Top Cover (`top_cover_mini_slope.stl`, pre-flipped flat face-down 0-support!):
+      - Footprint: 148.50 x 77.50 x 17.50 mm (R4.5 rear corners, straight R0.3 front corners -> 100% flush side wall with zero corner shelf!)
+      - Plush 3-stage rounded 1.98mm convex front roll (15.6° -> 27.4° -> 40.7°) forming a mirror-symmetric CNC shadow groove with palm_slope_lid
+      - 100% independent zero-scratch vertical lift even while palm_slope_lid is installed!
+      - Identical keycap windows, Esc bezel sleeve, BOOT/RESET pinholes, USB-C anti-torque saddle & 4x low-strain cantilever clips
     """
     in_x0 = OUT_X0 + WALL_OUT
     in_x1 = OUT_X1 - WALL_OUT
@@ -1334,35 +1381,26 @@ def generate_top_cover_mini_slope(engrave_text="", engrave_size=None, engrave_de
     in_y1 = OUT_Y1 - WALL_OUT
     in_r  = OUT_R - WALL_OUT
 
-    # 1. Monolithic outer envelope with unbroken 45.7-deg front slope (Z = 0.00 .. 17.50)
-    full_env = loft_rounded_rect_layers_2r([
-        (0.00,      OUT_X0 + 0.60, MINI_Y_NOSE + 0.60,  OUT_X1 - 0.60, OUT_Y1 - 0.60, MINI_R_FRONT - 0.60, OUT_R - 0.60),
-        (MINI_Z_CH, OUT_X0,        MINI_Y_NOSE,         OUT_X1,        OUT_Y1,        MINI_R_FRONT,        OUT_R),
-        (16.50,     OUT_X0,        _mini_y_outer(16.50), OUT_X1,       OUT_Y1,        MINI_R_FRONT,        OUT_R),
-        (Z_TOP,     OUT_X0 + 0.90, MINI_Y_CREST,        OUT_X1 - 0.90, OUT_Y1 - 0.90, MINI_R_FRONT - 0.90, OUT_R - 0.90),
-    ], segs=14)
+    outer_layers = [
+        (Z_SPLIT,        OUT_X0 + 0.50, OUT_Y0 + 0.50, OUT_X1 - 0.50, OUT_Y1 - 0.50, 0.30, OUT_R - 0.50),
+        (Z_SPLIT + 0.50, OUT_X0,        OUT_Y0,        OUT_X1,        OUT_Y1,        0.30, OUT_R),
+        (13.80,          OUT_X0,        OUT_Y0,        OUT_X1,        OUT_Y1,        0.30, OUT_R),
+        # Plush 3-stage convex rounded front lip (every stage <= 41° overhang upside-down -> 0 supports!)
+        (15.05,          OUT_X0,        OUT_Y0 + 0.35, OUT_X1,        OUT_Y1,        0.30, OUT_R),
+        (16.40,          OUT_X0,        OUT_Y0 + 1.05, OUT_X1,        OUT_Y1,        0.30, OUT_R),
+        (16.50,          OUT_X0,        OUT_Y0 + 1.12, OUT_X1,        OUT_Y1,        0.30, OUT_R),
+        (Z_TOP,          OUT_X0 + 0.90, OUT_Y0 + 1.98, OUT_X1 - 0.90, OUT_Y1 - 0.90, 0.30, OUT_R - 0.90),
+    ]
+    top = loft_rounded_rect_layers_2r(outer_layers, segs=14)
 
-    # 2. Subtract parallel 45.7-deg bottom-case silhouette (Z = -1 .. Z_SPLIT) -> pure uniform bent-ribbon profile!
-    bot_cutout = loft_rounded_rect_layers([
-        (-1.00,   OUT_X0 - 2.0, _mini_y_seam_top(-1.00),   OUT_X1 + 2.0, OUT_Y1 + 2.0, 0.2),
-        (Z_SPLIT, OUT_X0 - 2.0, _mini_y_seam_top(Z_SPLIT), OUT_X1 + 2.0, OUT_Y1 + 2.0, 0.2),
-    ], segs=6)
-    top = full_env - bot_cutout
+    cav_layers = [
+        (Z_SPLIT - 0.20, in_x0, in_y0,        in_x1, in_y1, 0.80, in_r),
+        (13.80,          in_x0, in_y0,        in_x1, in_y1, 0.80, in_r),
+        (Z_DECK_BOT,     in_x0, in_y0 + 1.00, in_x1, in_y1, 0.80, in_r),
+    ]
+    top = top - loft_rounded_rect_layers_2r(cav_layers, segs=12)
 
-    # Crisp 0.50mm waist V-groove chamfer ONLY on rear horizontal section (Y >= _mini_y_seam_top(Z_SPLIT))
-    rear_waist = loft_rounded_rect_layers_2r([
-        (Z_SPLIT - 0.10, OUT_X0 + 0.50, _mini_y_seam_top(Z_SPLIT), OUT_X1 - 0.50, OUT_Y1 - 0.50, 0.10, OUT_R - 0.50),
-        (Z_SPLIT + 0.50, OUT_X0,        _mini_y_seam_top(Z_SPLIT), OUT_X1,        OUT_Y1,        0.10, OUT_R),
-        (Z_TOP + 1.00,   OUT_X0 - 2.0,  _mini_y_seam_top(Z_SPLIT), OUT_X1 + 2.0,  OUT_Y1 + 2.0,  0.10, OUT_R),
-    ], segs=14)
-    front_zone = box(OUT_X0 - 2.0, MINI_Y_NOSE - 2.0, -2.0, OUT_X1 + 2.0, _mini_y_seam_top(Z_SPLIT) + 0.02, Z_TOP + 2.0)
-    top = top ^ (rear_waist + front_zone)
-
-    # 3. Rear PCB cavity below Z_DECK_BOT (Z = Z_SPLIT - 0.2 .. 15.50)
-    rear_cav = extrude_poly(rounded_rect_pts(in_x0, in_y0, in_x1, in_y1, in_r, segs=12), Z_SPLIT - 0.20, Z_DECK_BOT)
-    top = top - rear_cav
-
-    # 4. Internal alignment tongue + 4x independent low-strain cantilever snap clips (identical to compact!)
+    # Internal alignment tongue + 4x independent low-strain cantilever snap clips
     SLIP = 0.20
     TONGUE_T = 1.40
     tx0, tx1 = in_x0 + SLIP, in_x1 - SLIP
@@ -1373,8 +1411,8 @@ def generate_top_cover_mini_slope(engrave_text="", engrave_size=None, engrave_de
     tr_in = max(0.5, tr_out - TONGUE_T)
 
     tongue = (
-        extrude_poly(rounded_rect_pts(tx0, ty0, tx1, ty1, tr_out, segs=12), 9.30, Z_DECK_BOT + 0.1)
-        - extrude_poly(rounded_rect_pts(ix0, iy0, ix1, iy1, tr_in, segs=12), 9.10, Z_DECK_BOT + 0.3)
+        extrude_poly(rounded_rect_pts_2r(tx0, ty0, tx1, ty1, 0.60, tr_out, segs=12), 9.30, Z_DECK_BOT + 0.1)
+        - extrude_poly(rounded_rect_pts_2r(ix0, iy0, ix1, iy1, 0.40, tr_in,  segs=12), 9.10, Z_DECK_BOT + 0.3)
     )
     for x0, x1 in CLIP_FRONT_X:
         tongue = tongue - box(x0 - 1.6, ty0 - 0.5, 9.0, x1 + 1.6, iy0 + 0.5, Z_DECK_BOT - 0.1)
@@ -1398,7 +1436,7 @@ def generate_top_cover_mini_slope(engrave_text="", engrave_size=None, engrave_de
         ]
         top = top + loft_xz_prism(x0, x1, prof)
 
-    # 5. Chamfered keycap windows + Esc sleeve + BOOT/RESET + USB-C saddle + rear port bay + side pry grooves
+    # Chamfered keycap windows + Esc sleeve + BOOT/RESET + USB-C saddle + rear port bay + side pry grooves
     def chamfered_window(x0, y0, x1, y1, r=1.80, ch=1.00):
         return loft_rounded_rect_layers([
             (Z_DECK_BOT - 0.5, x0, y0, x1, y1, r),
@@ -1430,16 +1468,9 @@ def generate_top_cover_mini_slope(engrave_text="", engrave_size=None, engrave_de
     ], segs=4)
     top = top - pry_l - pry_r
 
-    # 6. Optional Custom Name Engraving on 45.7-deg Front Slope Right Zone (0-support!)
-    if engrave_text and engrave_text.strip():
-        engr = build_minislope_engrave_solid(engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font)
-        if engr is not None:
-            top = top - engr
-            print(f"  Applied mini-slope right-side engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
-
-    # 7. Pre-flip 180 deg around X axis so flat top deck (Z=17.50) sits at Z_print=0.0 on PEI bed!
-    # Exact inverse in 3D viewer: y_world = 2*Y_MID - y_stl (Y_MID = -26.50 -> -53.00 - y_stl), z_world = 17.50 - z_stl
-    y_mid = 0.5 * (MINI_Y_NOSE + OUT_Y1)  # -26.50
+    # Pre-flip 180 deg around X axis so flat top deck (Z=17.50) sits flat at Z_print=0.0 on PEI bed!
+    # Exact inverse in 3D viewer: y_world = 2*Y_MID - y_stl (Y_MID = -18.75 -> -37.50 - y_stl), z_world = 17.50 - z_stl
+    y_mid = 0.5 * (OUT_Y0 + OUT_Y1)  # -18.75
     flip_mat = np.array([
         [1.0,  0.0,  0.0, 0.0],
         [0.0, -1.0,  0.0, 2.0 * y_mid],
@@ -1450,19 +1481,110 @@ def generate_top_cover_mini_slope(engrave_text="", engrave_size=None, engrave_de
     return export_manifold_stl(
         top_print,
         out_path or os.path.join(OUT_DIR, "top_cover_mini_slope.stl"),
-        "In Falsus 6K+Esc v2 Bent-Ribbon 45.7-deg Mini-Slope Top Cover (0-Support)",
+        "In Falsus 6K+Esc v2 Mini-Slope Flush-Side Top Cover (PEI Face-Down 0-Support)",
+    )
+
+
+def generate_palm_slope_lid(engrave_text="", engrave_size=None, engrave_depth=0.40, engrave_font=None, out_path=None):
+    """
+    3rd Edition — 16.5-deg Textured-PEI Face-Down Snap-On Palm Lid (`palm_slope_lid.stl`, 0-support!):
+      - Entire 148.5 x 35.3mm ergonomic 16.5° palm surface sits 100% FLAT FACE-DOWN on Textured PEI (w=0)!
+      - Mirror 3-stage rounded rear crest (tangent to top_cover_mini_slope at 16.5°, 0.50mm clearance -> 0.000mm^3 scratch risk!)
+      - 2-stage rounded soft front palm-exit lip (Z=5.8mm -> zero carpal tunnel cliff!)
+      - Continuous unbroken 13.93° CNC waist chamfer + 45° self-centering alignment tongue + 2x low-strain side snap clips
+      - Hidden front-center fingernail pry cove + optional 0-deg overhang PEI-face bottom-right 3D boolean engraving!
+    """
+    in_x0 = OUT_X0 + WALL_OUT
+    in_x1 = OUT_X1 - WALL_OUT
+    in_r  = OUT_R - WALL_OUT
+    lid_in_v0, lid_in_v1 = 5.40, MINI_SLANT - WALL_OUT - 0.50
+
+    # 1. Outer body in PEI print coords (u=X, v=along slope 0..38.05, w=0 ON TEXTURED PEI BED!)
+    lid_raw = loft_rounded_rect_layers_2r([
+        (0.00, OUT_X0 + 0.90, 1.22, OUT_X1 - 0.90, 36.55, 0.30, OUT_R - 0.90),
+        (0.80, OUT_X0 + 0.15, 0.52, OUT_X1 - 0.15, 37.30, 0.30, OUT_R - 0.15),
+        (1.40, OUT_X0,        0.42, OUT_X1,        37.75, 0.30, OUT_R),
+        (2.00, OUT_X0,        0.60, OUT_X1,        MINI_SLANT, 0.30, OUT_R),
+        (6.40, OUT_X0,        1.92, OUT_X1,        MINI_SLANT, 0.30, OUT_R),
+    ], segs=14)
+
+    # Trim bottom rim cleanly along the continuous 13.93° waist plane (n >= +0.02, 0.50mm matching CNC V-groove chamfer!)
+    lid_waist_keep = loft_rounded_rect_layers_2r([
+        (0.02,  OUT_X0 + 0.50, 0.25, OUT_X1 - 0.50, MINI_WAIST_S_NOSE - 0.50, 0.30, OUT_R - 0.50),
+        (0.52,  OUT_X0,        0.00, OUT_X1,        MINI_WAIST_S_NOSE,        0.30, OUT_R),
+        (14.00, OUT_X0 - 2.0, -2.00, OUT_X1 + 2.0,  MINI_WAIST_S_NOSE + 3.0,  0.30, OUT_R),
+    ], segs=14).transform(M_MINI_WAIST_TO_WORLD).transform(M_WORLD_TO_MINI_LID)
+    lid_outer = lid_raw ^ lid_waist_keep
+
+    # 2. Hollow underside cavity (leaves rigid 2.20mm solid PEI top palm deck!)
+    lid = lid_outer - extrude_poly(
+        rounded_rect_pts_2r(in_x0, lid_in_v0, in_x1, lid_in_v1, 0.80, in_r, segs=10),
+        2.20, 9.00
+    )
+
+    # 3. 3-sided alignment tongue (Left/Right/Rear; ends at v=28.8 clear of Z=2.45 floor) with 0.45mm 45° self-centering lead-in!
+    SLIP = 0.20
+    TONGUE_T = 1.40
+    tx0, tx1 = in_x0 + SLIP, in_x1 - SLIP
+    tv0, tv1 = lid_in_v0 + SLIP, 28.80
+    tongue_out = loft_rounded_rect_layers_2r([
+        (2.10, tx0,        tv0,        tx1,        tv1,        0.60, 0.60),
+        (4.40, tx0,        tv0,        tx1,        tv1,        0.60, 0.60),
+        (4.90, tx0 + 0.45, tv0 + 0.45, tx1 - 0.45, tv1 - 0.45, 0.40, 0.40),
+    ], segs=10)
+    tongue_in = extrude_poly(
+        rounded_rect_pts_2r(tx0 + TONGUE_T, tv0 + TONGUE_T, tx1 - TONGUE_T, tv1 + 2.0, 0.40, 0.40, segs=10),
+        2.00, 5.20
+    )
+    tongue = tongue_out - tongue_in
+    tongue = tongue - box(tx0 - 0.5, MINI_CLIP_V0 - 1.5, 2.30, tx0 + TONGUE_T + 0.5, MINI_CLIP_V1 + 1.5, 5.20)
+    tongue = tongue - box(tx1 - TONGUE_T - 0.5, MINI_CLIP_V0 - 1.5, 2.30, tx1 + 0.5, MINI_CLIP_V1 + 1.5, 5.20)
+    lid = lid + tongue
+
+    # 4. 2x Low-strain 42° dual-ramp left/right cantilever snap clips (0.45mm net engagement inside 0.60mm pocket -> 0.15mm clearance!)
+    hook_out = 0.65
+    prof_l = [
+        (tx0, 2.10), (tx0 + CLIP_T, 2.10), (tx0 + CLIP_T, 7.15), (tx0 + 0.25, 7.15),
+        (tx0, 6.80), (tx0 - hook_out, 6.15), (tx0 - hook_out, 5.45), (tx0, 4.80),
+    ]
+    prof_r = [
+        (tx1 - CLIP_T, 2.10), (tx1, 2.10), (tx1, 4.80), (tx1 + hook_out, 5.45),
+        (tx1 + hook_out, 6.15), (tx1, 6.80), (tx1 - 0.25, 7.15), (tx1 - CLIP_T, 7.15),
+    ]
+    lid = lid + loft_yz_prism(MINI_CLIP_V0, MINI_CLIP_V1, prof_l) + loft_yz_prism(MINI_CLIP_V0, MINI_CLIP_V1, prof_r)
+
+    # 5. Matching upper half of hidden front-center fingernail pry cove (45° ramp -> 0° overhang in lid print space!)
+    pry_lid = loft_rounded_rect_layers([
+        (2.40, MINI_PRY_X0 + 0.8, MINI_SLANT - 0.1, MINI_PRY_X1 - 0.8, MINI_SLANT + 1.0, 0.2),
+        (3.30, MINI_PRY_X0,       MINI_SLANT - 1.0, MINI_PRY_X1,       MINI_SLANT + 1.0, 0.2),
+        (4.50, MINI_PRY_X0,       MINI_SLANT - 1.0, MINI_PRY_X1,       MINI_SLANT + 1.0, 0.2),
+    ], segs=4)
+    lid = lid - pry_lid
+
+    # 6. Optional Custom Name Engraving directly on Textured-PEI Face (w = 0..depth_mm -> 0° overhang!)
+    if engrave_text and engrave_text.strip():
+        engr = build_minislope_engrave_solid(engrave_text, size_mm=engrave_size, depth_mm=engrave_depth, font_path=engrave_font)
+        if engr is not None:
+            lid = lid - engr
+            print(f"  Applied 16.5-deg PEI palm-lid right-side engraving: {engrave_text!r} (depth={engrave_depth:.2f}mm)")
+
+    return export_manifold_stl(
+        lid,
+        out_path or os.path.join(OUT_DIR, "palm_slope_lid.stl"),
+        "In Falsus 6K+Esc v2 16.5-deg Textured-PEI Snap-On Palm Lid (0-Support)",
     )
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Generate v2 CNC-Style Flush 0-Support Enclosure STLs")
-    ap.add_argument("--engrave", default="", help="Optional custom name/text engraved on palm-rest / mini-slope right zone (Chinese + Latin)")
-    ap.add_argument("--engrave-size", type=float, default=None, help="Cap height in mm (default: 9.0/8.5mm CJK, 6.5/7.2mm Latin)")
+    ap.add_argument("--engrave", default="", help="Optional custom name/text engraved on palm-rest / palm-slope-lid right zone (Chinese + Latin)")
+    ap.add_argument("--engrave-size", type=float, default=None, help="Cap height in mm (default: 9.0/8.5mm CJK, 6.5/7.0mm Latin)")
     ap.add_argument("--engrave-depth", type=float, default=0.40, help="Recess depth in mm (default: 0.40mm = 2 layers)")
     ap.add_argument("--engrave-font", default=None, help="Optional path to custom bold TTF/OTF/TTC font")
     ap.add_argument("--only-palm-top", action="store_true", help="Only regenerate top_cover_palmrest.stl (fast custom engraving mode)")
-    ap.add_argument("--only-minislope-top", action="store_true", help="Only regenerate top_cover_mini_slope.stl (fast custom engraving mode)")
-    ap.add_argument("--out", default=None, help="Custom output path when using --only-*-top")
+    ap.add_argument("--only-minislope-lid", "--only-minislope-top", dest="only_minislope_lid", action="store_true",
+                    help="Only regenerate palm_slope_lid.stl (fast custom engraving mode)")
+    ap.add_argument("--out", default=None, help="Custom output path when using --only-*")
     args = ap.parse_args()
 
     print("=== Generating v2 CNC-Style Flush 0-Support Enclosure STLs (manifold3d) ===")
@@ -1474,11 +1596,11 @@ if __name__ == "__main__":
             engrave_font=args.engrave_font,
             out_path=args.out,
         )
-    elif args.only_minislope_top:
-        generate_top_cover_mini_slope(
+    elif args.only_minislope_lid:
+        generate_palm_slope_lid(
             engrave_text=args.engrave,
             engrave_size=args.engrave_size,
-            engrave_depth=max(0.45, args.engrave_depth),
+            engrave_depth=args.engrave_depth,
             engrave_font=args.engrave_font,
             out_path=args.out,
         )
@@ -1494,10 +1616,11 @@ if __name__ == "__main__":
             engrave_font=args.engrave_font,
         )
         generate_bottom_mini_slope()
-        generate_top_cover_mini_slope(
+        generate_top_cover_mini_slope()
+        generate_palm_slope_lid(
             engrave_text=args.engrave,
             engrave_size=args.engrave_size,
-            engrave_depth=max(0.45, args.engrave_depth),
+            engrave_depth=args.engrave_depth,
             engrave_font=args.engrave_font,
         )
-    print("All v2 Compact + Flat Palm-Rest + Bent-Ribbon Mini-Slope STLs generated and verified watertight (NoError)!")
+    print("All v2 Compact + Flat Palm-Rest + 16.5-deg Dual-PEI Mini-Slope STLs generated and verified watertight (NoError)!")

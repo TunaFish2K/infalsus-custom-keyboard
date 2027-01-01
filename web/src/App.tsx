@@ -25,6 +25,7 @@ function initialAssemblyRails(): Record<AssemblyRailId, number> {
   return {
     keycaps: 0,
     top_cover: 0,
+    palm_lid: 0,
     switches: 0,
     plate: 0,
     screws: 0,
@@ -164,7 +165,7 @@ export function App() {
     try {
       const res = await buildEngravedTopCover(targetEd, engrave.text, {
         sizeMm: engrave.sizeMm,
-        depthMm: targetEd === 'minislope' ? Math.max(0.45, engrave.depthMm) : engrave.depthMm,
+        depthMm: engrave.depthMm,
         customFont,
         onProgress: (msg) => setEngraveStatus(msg),
       });
@@ -214,7 +215,7 @@ export function App() {
     const url = URL.createObjectURL(activeEngraveResult.stlBlob);
     const a = document.createElement('a');
     const safeName = engrave.text.trim().replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]+/g, '_') || 'custom';
-    const prefix = activeEngraveResult.edition === 'minislope' ? 'top_cover_mini_slope' : 'top_cover_palmrest';
+    const prefix = activeEngraveResult.edition === 'minislope' ? 'palm_slope_lid' : 'top_cover_palmrest';
     a.href = url;
     a.download = `${prefix}_${safeName}.stl`;
     a.click();

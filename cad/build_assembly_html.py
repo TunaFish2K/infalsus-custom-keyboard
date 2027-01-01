@@ -20,6 +20,7 @@ B64_PLATE            = _b64("plate_1.6mm_pla.stl")
 B64_TOP_COMPACT      = _b64("top_cover_pla.stl")
 B64_TOP_PALM         = _b64("top_cover_palmrest.stl")
 B64_TOP_MINISLOPE    = _b64("top_cover_mini_slope.stl")
+B64_PALM_SLOPE_LID   = _b64("palm_slope_lid.stl")
 
 HTML = f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -175,7 +176,7 @@ HTML = f"""<!DOCTYPE html>
     <div class="lbl">外壳版本切换（主板 & 6支柱定位板 100% 通用）</div>
     <div class="row3" id="edBtns">
       <button class="btn active" data-ed="palm">一体掌托</button>
-      <button class="btn" data-ed="minislope">45° 小斜坡</button>
+      <button class="btn" data-ed="minislope">16.5° 小掌托</button>
       <button class="btn" data-ed="compact">紧凑无托</button>
     </div>
   </div>
@@ -239,6 +240,7 @@ HTML = f"""<!DOCTYPE html>
     topCompact:      "{B64_TOP_COMPACT}",
     topPalm:         "{B64_TOP_PALM}",
     topMiniSlope:    "{B64_TOP_MINISLOPE}",
+    palmSlopeLid:    "{B64_PALM_SLOPE_LID}",
   }};
 
   const stageEl  = document.getElementById("stage");
@@ -319,6 +321,10 @@ HTML = f"""<!DOCTYPE html>
   }}
 
   // ===================== STL PARSER =====================
+  const MINI_THETA = 16.5 * Math.PI / 180;
+  const MINI_CA = Math.cos(MINI_THETA), MINI_SA = Math.sin(MINI_THETA);
+  const MINI_Y_CREST = -58.00, MINI_Z_CREST = 16.75;
+
   function parseSTL(b64, zShift = 0, mode = "raw") {{
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -332,21 +338,28 @@ HTML = f"""<!DOCTYPE html>
     for (let i = 0; i < n; i++) {{
       const b = 84 + i * 50;
       let nx = dv.getFloat32(b, true), ny = dv.getFloat32(b+4, true), nz = dv.getFloat32(b+8, true);
-      if (mode === "top" || mode === "topPalm" || mode === "topMiniSlope" || mode === "plate") {{ ny = -ny; nz = -nz; }}
+      if (mode === "top" || mode === "topPalm" || mode === "topMiniSlope" || mode === "plate") {{
+        ny = -ny; nz = -nz;
+      }} else if (mode === "palmSlopeLid") {{
+        const tny = -MINI_CA * ny + MINI_SA * nz;
+        const tnz = -MINI_SA * ny - MINI_CA * nz;
+        ny = tny; nz = tnz;
+      }}
       const gnx = nx, gny = nz, gnz = -ny;
       for (let k = 0; k < 3; k++) {{
         let vx = dv.getFloat32(b+12+k*12, true);
         let vy = dv.getFloat32(b+16+k*12, true);
         let vz = dv.getFloat32(b+20+k*12, true);
-        if (mode === "top") {{
+        if (mode === "top" || mode === "topMiniSlope") {{
           vy = -37.50 - vy;
           vz = 17.50 - vz;
         }} else if (mode === "topPalm") {{
           vy = -95.00 - vy;
           vz = 17.50 - vz;
-        }} else if (mode === "topMiniSlope") {{
-          vy = -53.00 - vy;
-          vz = 17.50 - vz;
+        }} else if (mode === "palmSlopeLid") {{
+          const tvy = -MINI_CA * vy + MINI_SA * vz + MINI_Y_CREST;
+          const tvz = -MINI_SA * vy - MINI_CA * vz + MINI_Z_CREST;
+          vy = tvy; vz = tvz;
         }} else if (mode === "plate") {{
           vy = -36.00 - vy;
           vz = 14.10 - vz;
@@ -450,7 +463,7 @@ HTML = f"""<!DOCTYPE html>
   ];
   const MOUNTS = [[4.5,-5.0],[4.5,-45.5],[68.0,-47.0],[130.0,-19.05],[130.0,8.0]];
 
-  // Real STL meshes (Palm-Rest, Bent-Ribbon Mini-Slope & Compact 3-part kits!)
+  // Real STL meshes (Palm-Rest, 16.5-deg Dual-PEI Mini-Slope & Compact kits!)
   const stlBottomCompact   = parseSTL(STL_B64.bottomCompact,   0.0, "raw");
   const stlBottomPalm      = parseSTL(STL_B64.bottomPalm,      0.0, "raw");
   const stlBottomMiniSlope = parseSTL(STL_B64.bottomMiniSlope, 0.0, "raw");
@@ -458,6 +471,7 @@ HTML = f"""<!DOCTYPE html>
   const stlTopCompact      = parseSTL(STL_B64.topCompact,      0.0, "top");
   const stlTopPalm         = parseSTL(STL_B64.topPalm,         0.0, "topPalm");
   const stlTopMiniSlope    = parseSTL(STL_B64.topMiniSlope,    0.0, "topMiniSlope");
+  const stlPalmSlopeLid    = parseSTL(STL_B64.palmSlopeLid,    0.0, "palmSlopeLid");
 
   // Part A: 6x Ø15x2.0mm Die-Cut Round Silicone Foot Pads seated inside 1.0mm bottom recesses (0 exposed glue!)
   const padCM = new MB();
@@ -473,7 +487,7 @@ HTML = f"""<!DOCTYPE html>
   const meshPadPalm = padPM.build();
 
   const padMM = new MB();
-  for (const [fx, fy] of [[6,9],[66.75,9],[116,9],[16,-56.5],[66.75,-56.5],[117.5,-56.5]]) {{
+  for (const [fx, fy] of [[6,9],[66.75,9],[116,9],[16,-83],[66.75,-83],[117.5,-83]]) {{
     padMM.cylZ(fx, fy, -1.0, 1.0, 7.5, [0.10, 0.13, 0.18, 1], 24);
   }}
   const meshPadMiniSlope = padMM.build();
@@ -489,6 +503,15 @@ HTML = f"""<!DOCTYPE html>
     }}
   }}
   const meshWeights = wtM.build();
+
+  // Part W2: Optional Mini-Slope Counterweight Demo Pack (1 row x 6 stacks x 3x 1-jiao coins ≈ 58g, or 4mm car wheel weights!)
+  const wtMiniM = new MB();
+  for (let i = 0; i < 6; i++) {{
+    const cx = 12.0 + i * 22.0;
+    wtMiniM.cylZ(cx, -72.0, 2.45, 2.45 + 5.01, 9.5, [0.78, 0.81, 0.86, 1], 24);
+    wtMiniM.cylZ(cx, -72.0, 2.45 + 5.01, 2.45 + 5.20, 8.6, [0.88, 0.90, 0.94, 1], 24);
+  }}
+  const meshWeightsMini = wtMiniM.build();
 
   // Part B: Soldered PCB + RP2040-Zero + Kailh 1511 Hotswap + 12x12x6 Esc + Owlab V3 Stabs
   const pcbM = new MB();
@@ -554,52 +577,75 @@ HTML = f"""<!DOCTYPE html>
   gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gArr), gl.STATIC_DRAW);
 
-  // ===================== STEP-BY-STEP ASSEMBLY LOGIC =====================
+  // ===================== STEP-BY-STEP ASSEMBLY LOGIC (PER-EDITION DYNAMIC!) =====================
   // vis/lift indices: 0=pad, 1=bottom, 2=weights, 3=pcb, 4=screws, 5=plate, 6=switches, 7=top+palmLid, 8=caps
-  const STEPS = [
-    {{
-      title: "底壳装 6 粒防滑圆脚贴 + 前仓码硬币",
-      desc: "<strong>第 1 步（底壳 + 防滑沉槽 + 轴座支撑砧）</strong>：0 支撑打出 <code>case_bottom_palmrest.stl</code>，底面 6 颗 <code>Ø15.6×1.0mm</code> 沉槽直接贴入现货 <strong>Ø15×2mm 圆形硅胶脚垫</strong>（免剪刀零露胶）；主板仓自带 <strong>6 组凯华轴座防顶脱支撑砧</strong>；前方大平仓可码 <strong>84~98 枚一角硬币（269~314g）</strong>！",
-      vis:  [1, 1, 1, 0, 0, 0, 0, 0, 0],
-      lift: [0, 0, 14, 0, 0, 0, 0, 0, 0],
-    }},
-    {{
-      title: "焊好 PCB + 装上 2 组 2u PCB 卫星轴",
-      desc: "<strong>第 2 步（主板入壳）</strong>：在 v2 PCB 上平贴拖焊 RP2040-Zero（背面开窗 0 垫高）、6 个加宽焊盘凯华 1511 轴座和 12×12×6mm Esc，装上 2 组 1.6mm PCB 卫星轴（卡扣/螺丝通用），顺着 14mm USB-C 槽口放进主板仓。",
-      vis:  [1, 1, 1, 1, 0, 0, 0, 0, 0],
-      lift: [0, 0, 0, 14, 0, 0, 0, 0, 0],
-    }},
-    {{
-      title: "拧紧 5 颗 M2×6 螺丝固定主板",
-      desc: "<strong>第 3 步（锁紧主板）</strong>：把 5 颗 <code>M2×6</code> 带垫自攻螺丝拧入底壳 5 根 Ø6.2mm 圆形加强筋螺柱（Ø1.65mm X1C 黄金自攻底孔，拧满 4.4mm 咬合牢固不打滑，底下仍留 2.6mm 实心底板）。",
-      vis:  [1, 1, 1, 1, 1, 0, 0, 0, 0],
-      lift: [0, 0, 0, 0, 16, 0, 0, 0, 0],
-    }},
-    {{
-      title: "盖上 6 支柱防翘 1.6mm 定位板",
-      desc: "<strong>第 4 步（放定位板）</strong>：把 0 支撑倒打的 <code>plate_1.6mm_pla.stl</code>（带 6 根 3.35mm 调平防翘支柱）轻放于 PCB 上方，6 颗轴全在支撑凸包内、零跷跷板，且自动避让 Esc 套筒、RP2040、卫星轴与 5 个 M2 孔。",
-      vis:  [1, 1, 1, 1, 1, 1, 0, 0, 0],
-      lift: [0, 0, 0, 0, 0, 16, 0, 0, 0],
-    }},
-    {{
-      title: "咔嗒插入 6 颗 MX 机械轴",
-      desc: "<strong>第 5 步（装轴合体）</strong>：把 6 颗 MX 轴穿过定位板 <code>14.15×14.15mm</code> 方孔按进凯华热插拔座——轴体会自动把定位板和 PCB 牢牢夹紧锁定！",
-      vis:  [1, 1, 1, 1, 1, 1, 1, 0, 0],
-      lift: [0, 0, 0, 0, 0, 0, 18, 0, 0],
-    }},
-    {{
-      title: "咔嗒合上一体无缝 CNC 齐平上盖",
-      desc: "<strong>第 6 步（一体无缝卡扣合体）</strong>：把倒扣平打 0 支撑的 <code>top_cover_palmrest.stl</code> 垂直按下！键盘区到 0° 掌托完全无缝一体，6 组四周隐藏卡扣「咔嗒」锁入底壳，中段隔筋严密封闭硬币仓；日后从前/侧撬槽即可免拔键帽整盖掀开！",
-      vis:  [1, 1, 1, 1, 1, 1, 1, 1, 0],
-      lift: [0, 0, 0, 0, 0, 0, 0, 22, 0],
-    }},
-    {{
-      title: "装上 6 颗键帽 → 成品完工！",
-      desc: "<strong>第 7 步（完工开打）</strong>：扣上 <code>2.25u LShift</code>、<code>A S D F</code>、<code>2.75u 凸面短空格</code>，左手掌根自然搭在 0° 齐平磨砂掌托上，插线拖入 Vial 1000Hz 固件即可稳如泰山开打《In Falsus》！",
-      vis:  [1, 1, 1, 1, 1, 1, 1, 1, 1],
-      lift: [0, 0, 0, 0, 0, 0, 0, 0, 0],
-    }},
+  const BASE_STEPS = [
+    {{ vis: [1, 1, 1, 0, 0, 0, 0, 0, 0], lift: [0, 0, 14, 0, 0, 0, 0, 0, 0] }},
+    {{ vis: [1, 1, 1, 1, 0, 0, 0, 0, 0], lift: [0, 0, 0, 14, 0, 0, 0, 0, 0] }},
+    {{ vis: [1, 1, 1, 1, 1, 0, 0, 0, 0], lift: [0, 0, 0, 0, 16, 0, 0, 0, 0] }},
+    {{ vis: [1, 1, 1, 1, 1, 1, 0, 0, 0], lift: [0, 0, 0, 0, 0, 16, 0, 0, 0] }},
+    {{ vis: [1, 1, 1, 1, 1, 1, 1, 0, 0], lift: [0, 0, 0, 0, 0, 0, 18, 0, 0] }},
+    {{ vis: [1, 1, 1, 1, 1, 1, 1, 1, 0], lift: [0, 0, 0, 0, 0, 0, 0, 22, 0] }},
+    {{ vis: [1, 1, 1, 1, 1, 1, 1, 1, 1], lift: [0, 0, 0, 0, 0, 0, 0, 0, 0] }},
   ];
+  function getSteps(ed) {{
+    const s1 = ed === "palm"
+      ? {{
+          title: "底壳装 6 粒防滑圆脚贴 + 前仓码硬币",
+          desc: "<strong>第 1 步（底壳 + 防滑沉槽 + 配重仓）</strong>：0 支撑打出 <code>case_bottom_palmrest.stl</code>，底面 6 颗 <code>Ø15.6×1.0mm</code> 沉槽贴入 <strong>Ø15×2mm 圆形硅胶脚垫</strong>；前方 12.9mm 均匀大平仓可码 <strong>84~98 枚一角硬币（269~314g）</strong>！",
+        }}
+      : ed === "minislope"
+      ? {{
+          title: "底壳装 6 粒防滑圆脚贴 + 可选迷你配重",
+          desc: "<strong>第 1 步（16.5° 斜托底壳 + 前脚垫直撑）</strong>：正放 0 支撑打出 <code>case_bottom_mini_slope.stl</code>，底面 6 颗沉槽贴入 <strong>Ø15×2mm 硅胶圆脚垫</strong>（前排位于 Y=-83 直撑坡底零前倾）；前斜仓内可选塞入 <strong>4mm 汽车配重块或 6 摞×3 枚一角硬币（~58~100g）</strong>！",
+        }}
+      : {{
+          title: "紧凑底壳装 6 粒防滑圆脚贴",
+          desc: "<strong>第 1 步（紧凑底壳 + 防滑沉槽）</strong>：0 支撑打出 <code>case_bottom_0deg_fdm_flat.stl</code>，底面 6 颗 <code>Ø15.6×1.0mm</code> 沉槽贴入现货 <strong>Ø15×2mm 圆形硅胶脚垫</strong>（免剪刀零露胶），主板仓自带 6 组凯华轴座防顶脱支撑砧。",
+        }};
+    const s6 = ed === "palm"
+      ? {{
+          title: "咔嗒合上一体无缝 CNC 齐平上盖",
+          desc: "<strong>第 6 步（一体无缝卡扣合体）</strong>：把倒扣平打 0 支撑的 <code>top_cover_palmrest.stl</code> 垂直按下！键盘区到 0° 掌托完全无缝一体，6 组四周隐藏卡扣「咔嗒」锁入底壳，中段隔筋严密封闭硬币仓。",
+        }}
+      : ed === "minislope"
+      ? {{
+          title: "合上双 PEI 主上盖 + 16.5° 翻扣掌缘盖",
+          desc: "<strong>第 6 步（双大面纹理 PEI 独立合体）</strong>：先垂直按下直通侧墙主上盖 <code>top_cover_mini_slope.stl</code>，再将 16.5° 纹理 PEI 掌缘面板 <code>palm_slope_lid.stl</code> 沿 16.5° 法向咔嗒扣入前斜仓！两盖间呈对称双凸弧影线槽，日后任意顺序拆卸均 0 刮擦，前端暗槽免金属工具 1 秒无损抠开！",
+        }}
+      : {{
+          title: "咔嗒合上紧凑 CNC 齐平上盖",
+          desc: "<strong>第 6 步（齐平卡扣合体）</strong>：把倒扣平贴纹理 PEI 打印的 <code>top_cover_pla.stl</code> 垂直按下，4 组低应变悬臂卡扣咔嗒锁紧，侧面合体成连续 1.0mm CNC V 型腰线。",
+        }};
+    const s7 = ed === "palm"
+      ? "<strong>第 7 步（完工开打）</strong>：扣上 <code>2.25u LShift</code>、<code>A S D F</code>、<code>2.75u 凸面短空格</code>，左手掌根自然搭在 0° 齐平磨砂掌托上，刷入 Vial 1000Hz 固件即可开打《In Falsus》！"
+      : ed === "minislope"
+      ? "<strong>第 7 步（完工开打）</strong>：扣上 6 颗键帽，手掌下 1/4 缘自然贴合在 <strong>16.5° 纹理 PEI 缓坡掌缘盖</strong>上，腕部经前端 5.8mm 低圆唇自然过渡至桌面，防滑不硌手！"
+      : "<strong>第 7 步（完工开打）</strong>：扣上 6 颗键帽，紧凑无掌托小巧便携，前缘 5 阶圆润凸弧防硌手，插线即可开打《In Falsus》！";
+    const meta = [
+      s1,
+      {{
+        title: "焊好 PCB + 装上 2 组 2u PCB 卫星轴",
+        desc: "<strong>第 2 步（主板入壳）</strong>：在 v2 PCB 上焊好 RP2040-Zero（顶边贯通 U 型开窗 0 垫高）、6 个加宽焊盘凯华 1511 轴座和 12×12×6mm Esc，装上 2 组 1.6mm PCB 卫星轴（卡扣/螺丝通用），顺着 14mm USB-C 槽口放进主板仓。",
+      }},
+      {{
+        title: "拧紧 5 颗 M2×6 螺丝固定主板",
+        desc: "<strong>第 3 步（锁紧主板）</strong>：把 5 颗 <code>M2×6</code> 带垫自攻螺丝拧入底壳 5 根 Ø6.2mm 圆形加强筋螺柱（Ø1.65mm 黄金自攻底孔，手拧贴紧不晃即停）。",
+      }},
+      {{
+        title: "盖上 6 支柱防翘 1.6mm 定位板",
+        desc: "<strong>第 4 步（放定位板）</strong>：把 0 支撑倒打的 <code>plate_1.6mm_pla.stl</code>（带 6 根 3.35mm 调平防翘支柱）轻放于 PCB 上方，6 颗轴全在支撑凸包内、零跷跷板。",
+      }},
+      {{
+        title: "咔嗒插入 6 颗 MX 机械轴",
+        desc: "<strong>第 5 步（装轴合体）</strong>：把 6 颗 MX 轴穿过定位板 <code>14.15×14.15mm</code> 方孔按进凯华热插拔座，轴体把定位板和 PCB 牢牢夹紧锁定！",
+      }},
+      s6,
+      {{ title: "装上 6 颗键帽 → 成品完工！", desc: s7 }},
+    ];
+    return BASE_STEPS.map((b, i) => ({{ ...b, ...meta[i] }}));
+  }}
+  let STEPS = getSteps("palm");
 
   const THEMES = [
     {{ bot: [0.16,0.18,0.22], plate: [0.22,0.25,0.30], top: [0.45,0.49,0.56] }}, // 黑底+太空灰顶
@@ -629,13 +675,17 @@ HTML = f"""<!DOCTYPE html>
   const exRange = document.getElementById("exRange");
   const exVal = document.getElementById("exVal");
 
-  STEPS.forEach((s, i) => {{
-    const b = document.createElement("button");
-    b.className = "step-btn";
-    b.innerHTML = `<span class="num">${{i+1}}</span><span>${{s.title}}</span>`;
-    b.onclick = () => {{ stopPlay(); setStep(i); }};
-    stepList.appendChild(b);
-  }});
+  function rebuildStepButtons() {{
+    stepList.innerHTML = "";
+    STEPS.forEach((s, i) => {{
+      const b = document.createElement("button");
+      b.className = "step-btn";
+      b.innerHTML = `<span class="num">${{i+1}}</span><span>${{s.title}}</span>`;
+      b.onclick = () => {{ stopPlay(); setStep(i); }};
+      stepList.appendChild(b);
+    }});
+  }}
+  rebuildStepButtons();
 
   function setStep(idx) {{
     st.step = idx;
@@ -691,6 +741,9 @@ HTML = f"""<!DOCTYPE html>
   const mobileFooter = document.getElementById("mobileFooter");
   function setEdition(ed) {{
     st.edition = ed;
+    STEPS = getSteps(ed);
+    rebuildStepButtons();
+    setStep(st.step);
     document.querySelectorAll("#edBtns .btn").forEach(x => x.classList.toggle("active", x.dataset.ed === ed));
     if (ed === "palm") {{
       edBadge.textContent = "3件套0支撑";
@@ -700,12 +753,12 @@ HTML = f"""<!DOCTYPE html>
       mobileFooter.innerHTML = sum;
       st.tdist = Math.round((st.explode > 0.2 ? 395 : 282) * camScale());
     }} else if (ed === "minislope") {{
-      edBadge.textContent = "3件套0支撑";
-      edSub.textContent = "外寸 148.5 × 93.0 × 17.5 mm · 45.7° 等厚折角无缝小斜坡上盖（无额外平台）+ 配套梯形底壳 + 内藏纯卡扣";
-      const sum = "<strong>3 件套小斜坡版总量：</strong>斜坡底壳 70g + 6支柱定位板 14g + 45.7° 折角上盖 41g ≈ <strong>125g PETG（全 0 支撑 · X1C 1 盘）</strong>";
+      edBadge.textContent = "4件一盘0支撑";
+      edSub.textContent = "外寸 148.5 × 114.6 × 17.5 mm · 双大面平贴纹理 PEI（主上盖 + 16.5° 翻扣掌缘盖）+ 直通侧墙连贯腰线 + 迷你配重仓";
+      const sum = "<strong>4 件套 16.5° 小掌托版总量：</strong>底壳 81g + 定位板 14g + 主上盖 28g + PEI掌缘盖 20g ≈ <strong>143g PETG（全 0 支撑 · 256×256 一盘直出）</strong>";
       bottomBar.innerHTML = sum + " · 左键旋转 / 滚轮缩放";
       mobileFooter.innerHTML = sum;
-      st.tdist = Math.round((st.explode > 0.2 ? 365 : 258) * camScale());
+      st.tdist = Math.round((st.explode > 0.2 ? 380 : 272) * camScale());
     }} else {{
       edBadge.textContent = "3件套0支撑";
       edSub.textContent = "外寸 148.5 × 77.5 × 17.5 mm（含键帽 ~26.2mm）· CNC 齐平腰线 + 圆润前缘大倒角 + 内藏纯卡扣";
@@ -897,6 +950,7 @@ HTML = f"""<!DOCTYPE html>
     if (vis[0]) drawMesh(isPalm ? meshPadPalm : isMini ? meshPadMiniSlope : meshPadCompact, vp, eye, st.curLift[0], null, 1.0);
     if (vis[1]) drawMesh(isPalm ? stlBottomPalm : isMini ? stlBottomMiniSlope : stlBottomCompact, vp, eye, st.curLift[1], th.bot, 1.0);
     if (vis[2] && isPalm) drawMesh(meshWeights, vp, eye, st.curLift[2], null, 1.0);
+    if (vis[2] && isMini) drawMesh(meshWeightsMini, vp, eye, st.curLift[2], null, 1.0);
     if (vis[3]) drawMesh(meshPCB,      vp, eye, st.curLift[3], null, 1.0);
     if (vis[4]) drawMesh(meshScrews,   vp, eye, st.curLift[4], null, 1.0);
     if (vis[5]) drawMesh(stlPlate,     vp, eye, st.curLift[5], th.plate, 1.0);
@@ -907,9 +961,11 @@ HTML = f"""<!DOCTYPE html>
       if (st.xrayTop) {{
         gl.depthMask(false);
         drawMesh(topMesh, vp, eye, st.curLift[7], th.top, 0.34);
+        if (isMini) drawMesh(stlPalmSlopeLid, vp, eye, st.curLift[7] * 0.82, th.top, 0.34);
         gl.depthMask(true);
       }} else {{
         drawMesh(topMesh, vp, eye, st.curLift[7], th.top, 1.0);
+        if (isMini) drawMesh(stlPalmSlopeLid, vp, eye, st.curLift[7] * 0.82, th.top, 1.0);
       }}
     }}
 
@@ -919,21 +975,23 @@ HTML = f"""<!DOCTYPE html>
     const annos = [];
     if (ex > 0.25) {{
       annos.push({{ t: "⑦ 6 颗键帽 (LShift 2.25u / ASDF / Space 2.75u)", a: cadToGL(107, -38, 25 + st.curLift[8]), p: cadToGL(148, -26, 36 + st.curLift[8]), col: "#60a5fa" }});
-      annos.push({{ t: isPalm ? "⑥ 一体无缝掌托上盖 (top_cover_palmrest.stl · 0支撑)" : isMini ? "⑥ 45.7° 等厚折角上盖 (top_cover_mini_slope.stl · 0支撑)" : "⑥ CNC 齐平键盘上盖 (top_cover_pla.stl · 0支撑)", a: cadToGL(16, 4, 17 + st.curLift[7]), p: cadToGL(-10, 24, 28 + st.curLift[7]), col: "#e2e8f0" }});
+      annos.push({{ t: isPalm ? "⑥ 一体无缝掌托上盖 (top_cover_palmrest.stl · 0支撑)" : isMini ? "⑥ 双 PEI 顶盖 (top_cover_mini_slope + palm_slope_lid)" : "⑥ CNC 齐平键盘上盖 (top_cover_pla.stl · 0支撑)", a: cadToGL(16, 4, 17 + st.curLift[7]), p: cadToGL(-10, 24, 28 + st.curLift[7]), col: "#e2e8f0" }});
       if (isPalm) {{
         annos.push({{ t: "★ 140×53×12.9mm 均匀大平配重仓 (可码 84~98 枚一角硬币)", a: cadToGL(68, -86, 5 + st.curLift[2]), p: cadToGL(-8, -96, 14 + st.curLift[2]), col: "#fbbf24" }});
+      }} else if (isMini) {{
+        annos.push({{ t: "★ 16.5° PEI 翻扣掌缘盖 + 可选迷你配重仓 (palm_slope_lid.stl)", a: cadToGL(68, -76, 12 + st.curLift[7] * 0.82), p: cadToGL(-10, -88, 20 + st.curLift[7] * 0.82), col: "#34d399" }});
       }}
       annos.push({{ t: "⑤ 6 颗 MX 机械轴 + ④ 6支柱 1.6mm 定位板", a: cadToGL(100, 0, 16 + st.curLift[5]), p: cadToGL(154, 10, 18 + st.curLift[5]), col: "#38bdf8" }});
       annos.push({{ t: "③ 5× M2×6 螺丝 + 焊好卫星轴的 PCB", a: cadToGL(130, -19, 9 + st.curLift[3]), p: cadToGL(156, -18, 10 + st.curLift[3]), col: "#34d399" }});
-      annos.push({{ t: isPalm ? "② 一体掌托底壳 (case_bottom_palmrest.stl)" : isMini ? "② 45.7° 梯形底壳 (case_bottom_mini_slope.stl)" : "② 紧凑底壳 (case_bottom_0deg_fdm_flat.stl)", a: cadToGL(68, isPalm?-114:isMini?-65:-56, 6), p: cadToGL(140, isPalm?-122:isMini?-76:-66, 2), col: "#fbbf24" }});
+      annos.push({{ t: isPalm ? "② 一体掌托底壳 (case_bottom_palmrest.stl)" : isMini ? "② 16.5° 斜托底壳 (case_bottom_mini_slope.stl)" : "② 紧凑底壳 (case_bottom_0deg_fdm_flat.stl)", a: cadToGL(68, isPalm?-114:isMini?-92:-56, 6), p: cadToGL(140, isPalm?-122:isMini?-104:-66, 2), col: "#fbbf24" }});
     }} else if (st.step === 6) {{
       annos.push({{ t: "圆形倒角 Esc 指窝 + 内套筒遮绿板", a: cadToGL(4.5, 6.0, 15.1), p: cadToGL(10, 22, 26), col: "#ff7b54" }});
       annos.push({{ t: "BOOT / RESET 双针孔 (左BOOT右RESET)", a: cadToGL(18.0, -1.8, 17.5), p: cadToGL(48, 24, 34), col: "#58a6ff" }});
-      annos.push({{ t: "连续 CNC 齐平腰线 + 隐藏内卡扣", a: cadToGL(141, -18, 11.5), p: cadToGL(124, 24, 28), col: "#7ee787" }});
+      annos.push({{ t: isMini ? "直通侧墙 + Z=11.5→13.9° 连续 CNC 腰线" : "连续 CNC 齐平腰线 + 隐藏内卡扣", a: cadToGL(141, -18, 11.5), p: cadToGL(124, 24, 28), col: "#7ee787" }});
       if (isPalm) {{
         annos.push({{ t: "0° 一体无缝磨砂掌托 (12.9mm 均匀大平仓)", a: cadToGL(68, -88, 17.5), p: cadToGL(68, -124, 24), col: "#fbbf24" }});
       }} else if (isMini) {{
-        annos.push({{ t: "45.7° 整面无缝小斜坡 (+15.5mm · 支持右侧刻字)", a: cadToGL(68, -65, 9.0), p: cadToGL(68, -88, 20), col: "#fbbf24" }});
+        annos.push({{ t: "16.5° 平贴纹理 PEI 翻扣掌缘盖 (双凸弧影线槽 · 0刮擦)", a: cadToGL(68, -76, 11.5), p: cadToGL(68, -108, 22), col: "#fbbf24" }});
       }} else {{
         annos.push({{ t: "前缘圆润防硌手大倒角 (R4.5 外圆角)", a: cadToGL(68, -56.5, 14.8), p: cadToGL(66, -68, 22), col: "#fbbf24" }});
       }}

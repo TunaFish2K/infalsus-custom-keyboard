@@ -132,7 +132,7 @@ export function Sidebar({
                 edition === 'minislope' ? 'bg-zinc-100 text-zinc-950 font-medium' : 'text-zinc-400'
               }`}
             >
-              45° 小斜坡
+              16.5° 小掌托
             </button>
             <button
               onClick={() => onEditionChange('compact')}
@@ -290,7 +290,7 @@ export function Sidebar({
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5 text-sky-400" />
                   <h2 className="text-xs font-semibold text-zinc-100">
-                    {edition === 'minislope' ? '45° 斜坡右侧刻字 · 在线出 STL' : '掌托右下角名字雕刻 · 在线出 STL'}
+                    {edition === 'minislope' ? '16.5° PEI 掌缘盖刻字 · 在线出 STL' : '掌托右下角名字雕刻 · 在线出 STL'}
                   </h2>
                 </div>
                 <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">WASM</span>
@@ -298,7 +298,7 @@ export function Sidebar({
 
               {edition === 'compact' ? (
                 <div className="space-y-2 text-xs text-zinc-400">
-                  <p>名字雕刻支持「一体掌托版（右下角平面）」与「45° 小斜坡版（斜坡右侧）」，请先切换版本体验实时 3D 布尔雕刻。</p>
+                  <p>名字雕刻支持「一体掌托版（右下角 PEI 平面）」与「16.5° 小掌托版（翻扣 PEI 掌缘盖右下角）」，请先切换版本体验实时 3D 布尔雕刻。</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       onClick={() => onEditionChange('palmrest')}
@@ -310,7 +310,7 @@ export function Sidebar({
                       onClick={() => onEditionChange('minislope')}
                       className="rounded-lg bg-zinc-800 py-1.5 text-zinc-100 hover:bg-zinc-700"
                     >
-                      切至小斜坡版
+                      切至 16.5° 小掌托
                     </button>
                   </div>
                 </div>
@@ -328,7 +328,7 @@ export function Sidebar({
                     <div className="flex items-center justify-between text-[11px] text-zinc-400">
                       <span>字高 {engrave.sizeMm.toFixed(1)} mm（英文 ≥6mm / 中文 ≥8.5mm）</span>
                       <span className="font-mono text-zinc-500">
-                        凹深 {(edition === 'minislope' ? Math.max(0.45, engrave.depthMm) : engrave.depthMm).toFixed(2)}mm
+                        凹深 {engrave.depthMm.toFixed(2)}mm
                       </span>
                     </div>
                     <input
@@ -437,7 +437,7 @@ export function Sidebar({
                         className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        下载已雕刻 {edition === 'minislope' ? 'top_cover_mini_slope.stl' : 'top_cover_palmrest.stl'}
+                        下载已雕刻 {edition === 'minislope' ? 'palm_slope_lid.stl' : 'top_cover_palmrest.stl'}
                       </button>
                     </div>
                   )}
@@ -452,8 +452,9 @@ export function Sidebar({
                 {[
                   ['底壳 (0° 一体掌托版)', './stl/case_bottom_palmrest.stl'],
                   ['一体上盖 (0° 掌托素颜版)', './stl/top_cover_palmrest.stl'],
-                  ['底壳 (45.7° 小斜坡版)', './stl/case_bottom_mini_slope.stl'],
-                  ['折角上盖 (45.7° 小斜坡素颜版)', './stl/top_cover_mini_slope.stl'],
+                  ['底壳 (16.5° 小掌托版)', './stl/case_bottom_mini_slope.stl'],
+                  ['主上盖 (16.5° 小掌托直通版)', './stl/top_cover_mini_slope.stl'],
+                  ['16.5° PEI 掌缘盖 (素颜版)', './stl/palm_slope_lid.stl'],
                   ['6 支柱 1.6mm 定位板 (全版通用)', './stl/plate_1.6mm_pla.stl'],
                   ['底壳 (紧凑无掌托版)', './stl/case_bottom_0deg_fdm_flat.stl'],
                   ['上盖 (紧凑无掌托版)', './stl/top_cover_pla.stl'],
@@ -487,7 +488,11 @@ export function Sidebar({
             </div>
 
             <div className="space-y-2">
-              {ASSEMBLY_RAILS.filter((r) => edition === 'palmrest' || r.id !== 'coins').map((rail) => {
+              {ASSEMBLY_RAILS.filter((r) => {
+                if (r.id === 'palm_lid') return edition === 'minislope';
+                if (r.id === 'coins') return edition === 'palmrest' || edition === 'minislope';
+                return true;
+              }).map((rail) => {
                 const v = assemblyRails[rail.id];
                 const isActive = activeRail === rail.id;
                 return (

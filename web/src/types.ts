@@ -7,6 +7,7 @@ export type KeycapMaterial = 'pbt' | 'frosted' | 'clear';
 export type AssemblyRailId =
   | 'keycaps'
   | 'top_cover'
+  | 'palm_lid'
   | 'switches'
   | 'plate'
   | 'screws'
@@ -22,6 +23,7 @@ export type SolderRailId =
 
 export type PartId =
   | 'top_cover'
+  | 'palm_lid'
   | 'bottom_case'
   | 'plate'
   | 'pcb'

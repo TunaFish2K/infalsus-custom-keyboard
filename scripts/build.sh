@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 echo "[1/4] Building KiCad project & running automated DRC..."
 python3 eda/generate_kicad.py
 
-echo "[2/4] Building 0-support solid CAD STLs (Compact / Palm-Rest / Mini-Slope)..."
+echo "[2/4] Building 0-support solid CAD STLs (Compact / Palm-Rest / 16.5-deg Dual-PEI Mini-Slope)..."
 uv run --with manifold3d --with numpy python3 cad/generate_cad.py
 
 echo "[3/4] Refreshing standalone offline 3D assembly preview..."

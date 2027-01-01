@@ -81,7 +81,7 @@ export function TopBar({
                 edition === 'minislope' ? 'bg-zinc-700 text-zinc-100 font-medium' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              小斜坡
+              16.5° 小掌托
             </button>
             <button
               onClick={() => onEditionChange('compact')}

@@ -49,8 +49,11 @@ export const FEET_PALM: [number, number][] = [
 
 export const FEET_MINISLOPE: [number, number][] = [
   [6.00, 9.00], [66.75, 9.00], [116.00, 9.00],
-  [16.00, -56.50], [66.75, -56.50], [117.50, -56.50],
+  [16.00, -83.00], [66.75, -83.00], [117.50, -83.00],
 ];
+
+// 6 stacks x 3 Chinese 1-jiao stainless coins inside mini-slope optional front vault (Y = -72)
+export const MINI_COIN_STACKS: [number, number][] = Array.from({ length: 6 }, (_, c) => [11.75 + c * 22.0, -72.0]);
 
 // 12 stacks x 7 Chinese 1-jiao stainless coins inside palm vault (Y = -111 .. -61, X = -2 .. 135)
 export const COIN_STACKS: [number, number][] = (() => {
@@ -90,12 +93,21 @@ export const ASSEMBLY_RAILS: RailMeta<AssemblyRailId>[] = [
   },
   {
     id: 'top_cover',
-    label: '一体无缝上盖',
-    shortTip: '垂直压下，四周低应变隐藏卡扣咔嗒锁紧，Esc 内套筒自动遮蔽绿板',
+    label: '主上盖外壳',
+    shortTip: '垂直压下，四周低应变隐藏卡扣咔嗒锁紧，Esc 内套筒自动遮蔽绿板（小掌托版两盖可任意顺序零刮擦独立拆卸）',
     travel: [0, 0, 56],
     guideAnchor: [66.75, -20, 17.5],
     masterWindow: [0.14, 0.42],
     accent: '#818cf8',
+  },
+  {
+    id: 'palm_lid',
+    label: '16.5° PEI 翻扣掌缘盖',
+    shortTip: '沿 16.5° 法向咔嗒扣入前斜仓（平贴纹理 PEI 打印零层纹），前底暗槽免工具 1 秒无损抠开',
+    travel: [0, -14.2, 47.9],
+    guideAnchor: [66.75, -76.0, 11.5],
+    masterWindow: [0.10, 0.36],
+    accent: '#34d399',
   },
   {
     id: 'switches',
@@ -135,10 +147,10 @@ export const ASSEMBLY_RAILS: RailMeta<AssemblyRailId>[] = [
   },
   {
     id: 'coins',
-    label: '1 角硬币配重 (12 摞)',
-    shortTip: '每摞 6~7 枚用美纹纸裹紧，平铺进 12.9mm 均匀大平仓（约 269g）',
+    label: '1 角硬币配重',
+    shortTip: '大掌托仓可平铺 12 摞×7 枚（~269g）；16.5° 小掌托迷你仓可选放 6 摞×3 枚（~58g）或 4mm 车用配重块',
     travel: [0, 0, 26],
-    guideAnchor: [66.75, -84.0, 6.0],
+    guideAnchor: [66.75, -74.0, 6.0],
     masterWindow: [0.64, 0.90],
     accent: '#cbd5e1',
   },
@@ -290,26 +302,48 @@ export const SWITCH_SWATCHES = [
 export const PART_CATALOG: Record<PartId, PartSpec> = {
   top_cover: {
     id: 'top_cover',
-    name: '一体无缝 / 小斜坡上盖',
+    name: '主上盖（一体/小掌托/紧凑）',
     subtitle: 'top_cover_palmrest / top_cover_mini_slope / top_cover_pla',
     category: '3D 打印结构件',
     qty: '1 件',
-    budget: '掌托 ~57g / 小斜坡 ~41g / 紧凑 ~28g',
-    materialOrSpec: 'PETG / PLA+ · 0.2mm 层高 · 4 层墙 · 0 支撑倒扣打印',
+    budget: '掌托 ~57g / 小掌托 ~28g / 紧凑 ~28g',
+    materialOrSpec: 'PETG / PLA+ · 0.2mm 层高 · 4 层墙 · 大面朝下贴 PEI 0 支撑',
     bomKeyword: '3D 打印自产 / 嘉立创 MJF 黑色尼龙',
     highlights: [
-      '提供 3 种形态：0° 一体无缝大掌托版 / 45.7° 等厚折角小斜坡版（+15.5mm，无平台零接缝） / 紧凑无掌托版',
+      '全部 3 套版本主顶面均 100% 平贴纹理 PEI 热床打印，获得零层纹一致磨砂质感',
+      '16.5° 小掌托版专属直通前角（R0.3）+ 3 阶 1.98mm 饱满凸弧前唇，与 palm_slope_lid 构成对称圆润 CNC 影线槽且任意拆装 0 刮擦',
       '内置 Esc 遮光套筒（ID Ø10.4 / OD Ø13.6mm，45° 内倒角 0 支撑）全角度遮住绿板',
       '精准对齐微雪官方 STEP 的对称 BOOT / RESET 双 Ø3.4mm 针孔 + 0.4mm 凹刻 B / R',
       '1.22mm 低应变悬臂卡扣（应变 < PLA 屈服极限），反复拆装不发松',
-      '掌托版（右下角）与小斜坡版（45.7° 斜坡右侧）均支持浏览器在线 WASM 布尔雕刻中英文并导出水密 STL',
     ],
     tips: [
-      '模型已预倒扣翻转，切片软件导入后直接平贴热床、关闭支撑即可打印（小斜坡外坡倒扣 44.3° 全免支撑）',
+      '模型已预倒扣翻转，切片软件导入后直接平贴纹理 PEI 热床、关闭支撑即可打印',
       '打印完成后请等热床自然冷却至 40℃ 以下再取件，防止大平面上盖翘边',
     ],
     modelUrl: './models/top_cover_palmrest.glb',
     inspectScale: 1.0,
+  },
+  palm_lid: {
+    id: 'palm_lid',
+    name: '16.5° PEI 翻扣掌缘盖',
+    subtitle: 'palm_slope_lid.stl (148.5 × 37.6 mm · 16.5° 缓坡)',
+    category: '3D 打印结构件',
+    qty: '1 件（16.5° 小掌托版专用）',
+    budget: 'PETG ~19.5g',
+    materialOrSpec: 'PETG / PLA+ · 0.2mm 层高 · 4 层墙 · 掌托大面平贴 PEI 0 支撑',
+    bomKeyword: '3D 打印自产（与主上盖同盘 256×256 PEI 一次直出）',
+    highlights: [
+      '16.5° 人体工学缓坡大面 100% 正朝下平贴纹理 PEI 打印，零层纹且 tan(16.5°)=0.296 < 皮肤摩擦系数绝不溜手',
+      '专为“手掌下 1/4 搁键盘边缘”握姿定制：35.3mm 宽幅平贴承托，前端 2 阶柔和圆唇收至 5.8mm 低唇口不顶腕管',
+      '后沿 3 阶镜像凸圆弧 + 45° 自居中定位舌 + 左右低应变双斜面卡扣，前端暗槽免金属工具 1 秒无损抠开且 0 刮擦主上盖',
+      '支持浏览器 WASM 实时在平贴热床的 PEI 大面右下角 0° 悬垂高清雕刻中英文并导出水密 STL',
+    ],
+    tips: [
+      'STL 默认为 100% 素颜无字且已预排平贴 PEI 面朝下，导入切片软件关闭支撑即可打印',
+      '建议与 top_cover_mini_slope.stl 同盘同方向摆放，让两张 PEI 纹理颗粒与色泽 100% 一致',
+    ],
+    modelUrl: './models/palm_slope_lid.glb',
+    inspectScale: 1.15,
   },
   bottom_case: {
     id: 'bottom_case',
@@ -317,13 +351,13 @@ export const PART_CATALOG: Record<PartId, PartSpec> = {
     subtitle: 'case_bottom_palmrest / case_bottom_mini_slope / case_bottom_0deg',
     category: '3D 打印结构件',
     qty: '1 件',
-    budget: '掌托 ~92g / 小斜坡 ~70g / 紧凑 ~58g',
+    budget: '掌托 ~92g / 小掌托 ~81g / 紧凑 ~58g',
     materialOrSpec: 'PETG / PLA+ · 0.2mm 层高 · 4 层墙 · 30% Gyroid · 0 支撑',
     bomKeyword: '3D 打印自产 / 嘉立创 MJF 黑色尼龙',
     highlights: [
       '内置 6 组凯华 1511 热插拔轴座防顶脱支撑砧（Z=5.30mm，留 0.40mm 安全冗余），插轴绝不顶掉焊盘',
       '底面内置 6 颗 Ø15.6×1.0mm 圆脚垫沉槽，贴现成 Ø15×2mm 3M 硅胶垫零露胶不粘灰',
-      '掌托版带 140.7×53.2×12.9mm 均匀大平仓（可放 84 枚一角硬币 ≈269g）；小斜坡版前斜 45.7° 与折角上盖平行贴合且前脚垫直撑斜坡下防前倾',
+      '大掌托版带 140.7×53.2×12.9mm 均匀大平仓（84~98 枚硬币）；16.5° 小掌托版带直通侧墙连贯 CNC 腰线 + 前脚垫直撑坡底（Y=-83，4.26kgf 抗倾覆）+ 迷你配重仓',
       '5 根加强筋 M2×6 自攻螺柱（Ø1.65mm 预孔 + 45° 导向口）',
     ],
     tips: [

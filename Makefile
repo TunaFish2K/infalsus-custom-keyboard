@@ -6,7 +6,7 @@ all: eda cad preview web-assets
 eda:
 	python3 eda/generate_kicad.py
 
-# Build watertight 0-support STLs (Compact / 0-deg Palm-Rest / 45.7-deg Mini-Slope) -> dist/stl/
+# Build watertight 0-support STLs (Compact / 0-deg Palm-Rest / 16.5-deg Dual-PEI Mini-Slope) -> dist/stl/
 cad:
 	uv run --with manifold3d --with numpy python3 cad/generate_cad.py
 

@@ -23,17 +23,13 @@ let latinFontPromise: Promise<opentype.Font> | null = null;
 let cjkFontPromise: Promise<opentype.Font> | null = null;
 
 const Y_MID_PALM = -47.50;
-const Y_MID_MINISLOPE = -26.50;
 const Z_TOP = 17.50;
 
-// Exact Mini-Slope 45.7-deg front slope constants (matching cad/generate_cad.py 100%!)
-const MINI_Y_CREST = -56.50;
-const MINI_Y_NOSE = -73.00;
-const MINI_Z_CH = 0.60;
-const MINI_RUN = MINI_Y_CREST - MINI_Y_NOSE; // 16.50 mm
-const MINI_DROP = Z_TOP - MINI_Z_CH;         // 16.90 mm
-const MINI_DEG = (Math.atan2(MINI_DROP, MINI_RUN) * 180) / Math.PI; // 45.686 deg
-const MINI_SLANT = Math.hypot(MINI_RUN, MINI_DROP);                 // 23.619 mm
+// Exact 16.5-deg Textured-PEI Snap-On Palm Lid constants (matching cad/generate_cad.py 100%!)
+const MINI_THETA_DEG = 16.5;
+const MINI_Y_CREST = -58.00;
+const MINI_Z_CREST = 16.75;
+const MINI_V_CENTER = 19.50;
 
 // On-demand open-source Bold Simplified Chinese font (CDN with fallback)
 const CJK_FONT_URLS = [
@@ -57,7 +53,7 @@ async function getManifold(): Promise<ManifoldToplevel> {
 
 async function getBaseTopStl(edition: EngraveEdition): Promise<ArrayBuffer> {
   if (!baseStlBuffers[edition]) {
-    const url = edition === 'minislope' ? './stl/top_cover_mini_slope.stl' : './stl/top_cover_palmrest.stl';
+    const url = edition === 'minislope' ? './stl/palm_slope_lid.stl' : './stl/top_cover_palmrest.stl';
     baseStlBuffers[edition] = fetch(url).then((r) => {
       if (!r.ok) throw new Error(`Failed to fetch base STL (${url}): ${r.status}`);
       return r.arrayBuffer();
@@ -273,7 +269,7 @@ export interface EngraveBuildResult {
 /**
  * Perform real 3D boolean engraving in WebAssembly on EITHER:
  *  - 'palmrest':  flat bottom-right zone of `top_cover_palmrest.stl` (X_max=132.50, Y_min=-105.50)
- *  - 'minislope': seamless 45.7-deg front slope right zone of `top_cover_mini_slope.stl` (X_max=131.50, centered on 23.6mm slant)
+ *  - 'minislope': flat Textured-PEI face of `palm_slope_lid.stl` (X_max=131.50, centered at v=19.50, 0-deg overhang!)
  */
 export async function buildEngravedTopCover(
   edition: EngraveEdition,
@@ -290,8 +286,8 @@ export async function buildEngravedTopCover(
 
   const isSlope = edition === 'minislope';
   const hasCjk = Array.from(cleanText).some((c) => c.charCodeAt(0) > 0x2e80);
-  const depthMm = opts.depthMm ?? (isSlope ? 0.45 : 0.40);
-  const sizeMm = opts.sizeMm ?? (isSlope ? (hasCjk ? 8.5 : 7.2) : (hasCjk ? 9.0 : 6.5));
+  const depthMm = opts.depthMm ?? 0.40;
+  const sizeMm = opts.sizeMm ?? (isSlope ? (hasCjk ? 8.5 : 7.0) : (hasCjk ? 9.0 : 6.5));
 
   opts.onProgress?.('正在初始化 Manifold WASM 3D 布尔引擎...');
   const [wasm, stlBuf] = await Promise.all([getManifold(), getBaseTopStl(edition)]);
@@ -325,56 +321,64 @@ export async function buildEngravedTopCover(
     h = b.max[1] - b.min[1];
   }
 
-  let cutter: Manifold;
-  let infill: Manifold;
+  const basePrint = binaryStlToManifold(wasm, stlBuf);
+  let carvedAsm: Manifold;
+  let carvedPrint: Manifold;
+  let infillAsm: Manifold;
+
   if (isSlope) {
-    // Exact same anchor & 45.7-deg rigid transform as Python `build_minislope_engrave_solid()`!
+    // `palm_slope_lid.stl` is ALREADY in Textured-PEI flat print coords (w=0 on PEI bed)!
+    // Cut directly in print space (0-deg overhang), matching Python `build_minislope_engrave_solid()` 100%,
+    // then transform by M_MINI_LID_TO_WORLD = rotateX(180 + 16.5 deg) + translate(0, MINI_Y_CREST, MINI_Z_CREST)!
     const tx = 131.50 - b.max[0];
-    const ts = -0.5 * MINI_SLANT - 0.5 * (b.min[1] + b.max[1]);
-    const placedCs = cs.translate([tx, ts]);
+    const ty = -MINI_V_CENTER - 0.5 * (b.min[1] + b.max[1]);
+    const placedCs = cs.translate([tx, ty]);
     cs.delete();
-    cutter = wasm.Manifold.extrude(placedCs, depthMm + 0.40)
+    const cutterPrint = wasm.Manifold.extrude(placedCs, depthMm + 0.25)
       .translate([0, 0, -depthMm])
-      .rotate([MINI_DEG, 0, 0])
-      .translate([0, MINI_Y_CREST, Z_TOP]);
-    infill = wasm.Manifold.extrude(placedCs, depthMm + 0.02)
-      .translate([0, 0, -depthMm])
-      .rotate([MINI_DEG, 0, 0])
-      .translate([0, MINI_Y_CREST, Z_TOP]);
+      .rotate([180, 0, 0]);
+    const infillPrint = wasm.Manifold.extrude(placedCs, depthMm)
+      .translate([0, 0, -depthMm + 0.01])
+      .rotate([180, 0, 0]);
     placedCs.delete();
+
+    carvedPrint = basePrint.subtract(cutterPrint);
+    basePrint.delete();
+    cutterPrint.delete();
+
+    carvedAsm = carvedPrint.rotate([180 + MINI_THETA_DEG, 0, 0]).translate([0, MINI_Y_CREST, MINI_Z_CREST]);
+    infillAsm = infillPrint.rotate([180 + MINI_THETA_DEG, 0, 0]).translate([0, MINI_Y_CREST, MINI_Z_CREST]);
+    infillPrint.delete();
   } else {
     // Exact same anchor as Python `build_palm_engrave_solid()`: right edge X=132.50, bottom edge Y=-105.50
     const tx = 132.50 - b.max[0];
     const ty = -105.50 - b.min[1];
     const placedCs = cs.translate([tx, ty]);
     cs.delete();
-    cutter = wasm.Manifold.extrude(placedCs, depthMm + 0.25).translate([0, 0, Z_TOP - depthMm]);
-    infill = wasm.Manifold.extrude(placedCs, depthMm).translate([0, 0, Z_TOP - depthMm + 0.01]);
+    const cutter = wasm.Manifold.extrude(placedCs, depthMm + 0.25).translate([0, 0, Z_TOP - depthMm]);
+    infillAsm = wasm.Manifold.extrude(placedCs, depthMm).translate([0, 0, Z_TOP - depthMm + 0.01]);
     placedCs.delete();
+
+    const unflip = basePrint.translate([0, -Y_MID_PALM, 0]).rotate([180, 0, 0]).translate([0, Y_MID_PALM, Z_TOP]);
+    basePrint.delete();
+    carvedAsm = unflip.subtract(cutter);
+    unflip.delete();
+    cutter.delete();
+
+    carvedPrint = carvedAsm.translate([0, -Y_MID_PALM, -Z_TOP]).rotate([180, 0, 0]).translate([0, Y_MID_PALM, 0]);
   }
 
-  const yMid = isSlope ? Y_MID_MINISLOPE : Y_MID_PALM;
-  const basePrint = binaryStlToManifold(wasm, stlBuf);
-  const unflip = basePrint.translate([0, -yMid, 0]).rotate([180, 0, 0]).translate([0, yMid, Z_TOP]);
-  basePrint.delete();
-
-  const carvedAsm = unflip.subtract(cutter);
-  unflip.delete();
-  cutter.delete();
-
-  const carvedPrint = carvedAsm.translate([0, -yMid, -Z_TOP]).rotate([180, 0, 0]).translate([0, yMid, 0]);
-
   const topGeometry = manifoldToThreeGeometry(carvedAsm);
-  const infillGeometry = manifoldToThreeGeometry(infill);
+  const infillGeometry = manifoldToThreeGeometry(infillAsm);
   const label = isSlope
-    ? `In Falsus 6K+Esc v2 Engraved Mini-Slope Top (${cleanText})`
+    ? `In Falsus 6K+Esc v2 Engraved 16.5-deg PEI Palm Lid (${cleanText})`
     : `In Falsus 6K+Esc v2 Engraved Palm Top (${cleanText})`;
   const stlBlob = manifoldToBinaryStlBlob(carvedPrint, label);
   const triCount = carvedPrint.numTri();
 
   carvedAsm.delete();
   carvedPrint.delete();
-  infill.delete();
+  infillAsm.delete();
 
   return {
     edition,
